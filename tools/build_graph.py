@@ -44,6 +44,13 @@ NO = {"no", "private"}
 
 # Street names to print the tags of, to check how a place is mapped (e.g. DEBUG_NAMES="San Francisco Trail").
 DEBUG_NAMES = {n.strip() for n in os.environ.get("DEBUG_NAMES", "").split(",") if n.strip()}
+# A box (w,s,e,n) to report on: every highway way in it, kept or dropped and why (e.g. a trail system missing).
+DEBUG_BBOX = [float(v) for v in os.environ.get("DEBUG_BBOX", "").split(",") if v.strip()] or None
+DEBUG_SEEN = defaultdict(int)
+
+
+def in_debug_box(lat, lon):
+    return DEBUG_BBOX is not None and DEBUG_BBOX[0] <= lon <= DEBUG_BBOX[2] and DEBUG_BBOX[1] <= lat <= DEBUG_BBOX[3]
 
 
 def walkable(tags):
@@ -136,6 +143,15 @@ class Ways(osmium.SimpleHandler):
 
     def way(self, w):
         cls = walkable(w.tags)
+        if DEBUG_BBOX and "highway" in w.tags:
+            try:
+                n0 = w.nodes[len(w.nodes) // 2]
+                if in_debug_box(n0.lat, n0.lon):
+                    t = w.tags
+                    DEBUG_SEEN[(cls or "DROPPED", t.get("highway"), t.get("access"), t.get("foot"), t.get("area"),
+                                t.get("footway"), t.get("informal"))] += 1
+            except osmium.InvalidLocationError:
+                pass
         if not cls:
             return
         try:
@@ -147,6 +163,13 @@ class Ways(osmium.SimpleHandler):
             return
         # A footway that isn't a sidewalk or crossing, inside a park, unpaved or named like a trail, is a
         # trail: it joins the path class so Trails routing and the map's path colouring treat it as one.
+        # A bike or horse trail off the street (Ryan, 12/17: Knob Hill's trails are cycleway and bridleway) runs as
+        # a trail when it's unpaved, made for mountain bikes, or inside a park.
+        if cls == "cycleway" and (w.tags.get("surface") in UNPAVED or "mtb:scale" in w.tags or
+                                  (w.tags.get("surface") in (None, "unpaved") and self.parks is not None and
+                                   self.parks.contains(*pts[len(pts) // 2]))):
+            cls = "path"
+            self.park_paths += 1
         if cls == "footway" and w.tags.get("highway") == "footway" and \
                 w.tags.get("footway") not in ("sidewalk", "crossing", "access_aisle"):
             mid = pts[len(pts) // 2]
@@ -192,6 +215,8 @@ def main(src, dst, min_component=200):
     h = Ways(parks)
     h.apply_file(src, locations=True)
     print(f"parks {len(parks.rings)}, footways counted as trails {h.park_paths}")
+    for k, v in sorted(DEBUG_SEEN.items(), key=lambda kv: -kv[1]):
+        print("debug box:", v, k)
     node_index, node_pts = {}, []
     edges = []  # from, to, length, class, flags, name, geometry
     names, name_index = [], {}
@@ -239,6 +264,8 @@ def main(src, dst, min_component=200):
                     comp[v] = s
                     stack.append(v)
         if len(members) < min_component:
+            if DEBUG_BBOX and any(in_debug_box(*node_pts[u]) for u in members):
+                print(f"debug box: dropped an island of {len(members)} nodes")
             for u in members:
                 comp[u] = None
     edges = [e for e in edges if comp.get(e[0]) is not None]
