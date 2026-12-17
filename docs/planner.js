@@ -35,7 +35,8 @@ $('planner').innerHTML = `
       <button type="button" data-d="0.5" aria-label="Longer">+</button></div></div>
   ${seg('pShape', [['Loop', 'LOOP'], ['Out & back', 'OUT_AND_BACK'], ['Cloverleaf', 'CLOVERLEAF']], s.shape)}
   <div class="row" id="pLoopsRow"><span>Loops</span>${seg('pLoops', [['2', 2], ['3', 3], ['4', 4]], s.loops)}</div>
-  <div class="chips" id="pSurf">
+  <div class="label">Run on <small>(pick any)</small></div>
+  <div class="chips checks" id="pSurf" role="group" aria-label="Run on">
     <button type="button" data-b="1">Trails</button><button type="button" data-b="2">Sidewalks</button><button type="button" data-b="4">Roads</button>
   </div>
   <details id="pMore"><summary>More options</summary>
@@ -101,7 +102,7 @@ function refresh() {
   const clover = s.shape === 'CLOVERLEAF';
   $('pLoopsRow').hidden = !clover;
   $('pMilesLabel').textContent = clover ? 'Each loop' : 'Distance';
-  for (const b of $('pSurf').children) b.setAttribute('aria-pressed', String((s.surfaces & Number(b.dataset.b)) !== 0));
+  for (const b of $('pSurf').children) b.setAttribute('aria-checked', String((s.surfaces & Number(b.dataset.b)) !== 0)), b.setAttribute('role', 'checkbox'), b.setAttribute('aria-pressed', String((s.surfaces & Number(b.dataset.b)) !== 0));
   $('pWhere').innerHTML = s.start
     ? 'Starting at the red pin. Drag it, or tap the map to move it.'
     : 'Tap the map where you’ll start, or <button type="button" id="pLocate" class="link">use my location</button>.';

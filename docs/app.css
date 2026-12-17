@@ -80,3 +80,8 @@ button.second { margin-top: 8px; background: #fff; border: 1px solid #d5dbdb; }
 button.mini.danger { background: #D32F2F; color: #fff; }
 .minirow { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
 .handle::after { content: ''; position: absolute; inset: -12px; } /* a bigger target for a finger */
+.label { color: var(--muted); font-size: 15px; margin: 12px 0 -4px; }
+.label small { font-size: 13px; }
+.checks button { display: inline-flex; align-items: center; gap: 8px; }
+.checks button::before { content: ''; width: 18px; height: 18px; border-radius: 5px; border: 2px solid #9aa5a6; background: #fff; box-sizing: border-box; flex: none; }
+.checks button[aria-pressed="true"]::before { border-color: #fff; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%232F4F4F' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat; }
