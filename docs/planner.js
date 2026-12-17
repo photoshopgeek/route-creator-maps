@@ -183,9 +183,113 @@ function setStart(c, move = true) {
 }
 if (s.start) { if (!s.startName) pin.setLngLat(s.start).addTo(map); map.jumpTo({ center: s.start, zoom: 13 }); }
 map.on('click', e => {
+  // A tap on a dot (or its Delete button) reaches the map too: the dot handles it.
+  if (e.originalEvent?.target?.closest?.('.maplibregl-marker.handle, .maplibregl-popup')) return;
+  if (erasing && !$('pResults').hidden) { eraseAt(e); return; }
   if (!$('pForm').hidden) setStart([e.lngLat.lng, e.lngLat.lat]);
   else if (drawing && !openSaved) edit([...(routes[chosen]?.wp || []), [e.lngLat.lng, e.lngLat.lat]]);
+  else if (canAdd()) {
+    if (picked != null) { picked = null; editRow(); return; } // a tap off the dot just lets go of it
+    const r = 14, q = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ['route-line'] });
+    if (q.length) addPoint(e.lngLat, true);
+  }
 });
+// Long-press (or right-click) anywhere: the route goes out through that spot.
+map.on('contextmenu', e => { if (canAdd()) { e.preventDefault?.(); addPoint(e.lngLat, false); } });
+
+// The eraser: tap a stretch of the line (a spur, a detour) and the point that pulls the route there goes.
+let erasing = false;
+async function eraseAt(e) {
+  if (editing) return;
+  const q = 18, hit = map.queryRenderedFeatures([[e.point.x - q, e.point.y - q], [e.point.x + q, e.point.y + q]], { layers: ['route-line'] });
+  if (!hit.length) { $('pResStatus').textContent = 'Tap right on the line you want gone.'; return; }
+  const P = [e.lngLat.lng, e.lngLat.lat], undoAt = undoStack.length;
+  // Take away the nearest point, then the next, until the line no longer runs there (a detour can hang on two).
+  for (let n = 0; n < 4; n++) {
+    const r = routes[chosen]; if (!r || !r.wp || !r.wp.length) break;
+    const { bj, bd } = nearestOnLine(r, P);
+    if (n > 0 && bd > 25) break;
+    const idx = wpIndexes(r), [sLon, sLat] = r.coords[0];
+    let k = -1, kd = Infinity;
+    idx.forEach((v, i) => {
+      const w = r.wp[i];
+      if (r.petals.length && Math.abs(w[0] - sLon) < 0.0005 && Math.abs(w[1] - sLat) < 0.0004) return; // a cloverleaf's start points stay
+      const d = Math.abs(v - bj); if (d < kd) { kd = d; k = i; }
+    });
+    const min = r.shape === 'LOOP' && !drawing ? 2 : 1;
+    if (k < 0 || r.wp.length <= min) { if (n === 0) $('pResStatus').textContent = 'Nothing left to erase there.'; break; }
+    // A spur keeps a dot at its tip as well as the point that made it: take both (anything within 150 m).
+    const gone = new Set(r.wp.map((w, i) => i).filter(i => i === k || (dist(r.wp[i], r.wp[k]) < 150 &&
+      !(r.petals.length && Math.abs(r.wp[i][0] - sLon) < 0.0005 && Math.abs(r.wp[i][1] - sLat) < 0.0004))));
+    if (r.wp.length - gone.size < min) gone.clear(), gone.add(k);
+    const before = routes;
+    await edit(r.wp.filter((_, i) => !gone.has(i)));
+    if (routes === before) break; // the redraw failed
+  }
+  // One Undo puts the whole erase back.
+  if (undoStack.length > undoAt + 1) undoStack.splice(undoAt + 1);
+  editRow();
+}
+
+/** The nearest spot on the route's line to P: the segment it's on (bj), the spot (bp) and how far (bd, metres). */
+function nearestOnLine(r, P) {
+  const kx = Math.cos(P[1] * Math.PI / 180);
+  let bj = 0, bd = Infinity, bp = P;
+  for (let i = 0; i + 1 < r.coords.length; i++) {
+    const [ax, ay] = r.coords[i], [bx, by] = r.coords[i + 1];
+    const dx = (bx - ax) * kx, dy = by - ay, L = dx * dx + dy * dy;
+    let t = L ? (((P[0] - ax) * kx) * dx + (P[1] - ay) * dy) / L : 0; t = Math.max(0, Math.min(1, t));
+    const c = [ax + (bx - ax) * t, ay + (by - ay) * t], d = dist(c, P);
+    if (d < bd) { bd = d; bj = i; bp = c; }
+  }
+  return { bj, bp, bd };
+}
+
+function canAdd() {
+  const r = routes[chosen];
+  return !drawing && !openSaved && $('pForm').hidden && !$('pResults').hidden && r && r.wp && r.wp.length > 0 && !editing;
+}
+
+/** Where along the route each waypoint sits (index into coords), in order. */
+function wpIndexes(r) {
+  const out = []; let from = 0;
+  for (const w of r.wp) {
+    let best = from, bd = Infinity;
+    for (let i = from; i < r.coords.length; i++) { const d = dist(w, r.coords[i]); if (d < bd) { bd = d; best = i; } }
+    out.push(best); from = best;
+  }
+  return out;
+}
+
+/** Add a point at ll: on the line it becomes a dot right there (the route stays the same until it's dragged);
+ *  off it, the route detours through it from wherever adds the least distance (as in the app). */
+function addPoint(ll, onLine) {
+  const r = routes[chosen], P = [ll.lng, ll.lat], wp = r.wp.map(x => x.slice());
+  const clover = r.petals && r.petals.length > 0;
+  let at, pt = P;
+  const { bj, bp, bd } = nearestOnLine(r, P);
+  if (onLine || clover) {
+    if (clover && !onLine && bd > 150) { $('pResStatus').textContent = 'On a cloverleaf, tap the loop’s line to add a point.'; return; }
+    const idx = wpIndexes(r);
+    at = idx.filter(k => k <= bj).length;
+    // A point of the line itself (a street corner or bend the route already runs through), so the route
+    // stays the same; a spot mid-block can snap to a side street.
+    const c = dist(r.coords[bj], bp) <= dist(r.coords[bj + 1], bp) ? bj : bj + 1;
+    if (onLine) { pt = r.coords[c].slice(); at = idx.filter(k => k <= c).length; } else pt = P;
+  } else {
+    const start = r.coords[0], closed = r.shape !== 'OPEN';
+    let best = 0, cost = Infinity;
+    for (let i = 0; i <= wp.length; i++) {
+      const a = i === 0 ? start : wp[i - 1], b = i === wp.length ? (closed ? start : null) : wp[i];
+      const c = b ? dist(a, P) + dist(P, b) - dist(a, b) : dist(a, P);
+      if (c < cost) { cost = c; best = i; }
+    }
+    at = best;
+  }
+  wp.splice(at, 0, pt);
+  // A dot on the line shouldn't change the route; if the map data pulls it somewhere odd, don't keep that.
+  edit(wp, null, onLine ? r.meters + 300 : null);
+}
 
 function locate() {
   if (!navigator.geolocation) { status('This browser can’t share your location. Tap the map instead.'); return; }
@@ -269,7 +373,7 @@ async function loadArea(area) {
 $('pGo').onclick = async () => {
   const area = await startArea();
   if (!area) return;
-  drawing = false; undoStack = [];
+  drawing = false; undoStack = []; erasing = false;
   $('pGo').disabled = true;
   try {
     await loadArea(area);
@@ -333,12 +437,14 @@ function showResults() {
   if (view) map.jumpTo(view); // editing: don't jump the map around under his finger
   if (clover) addNewLoopButtons();
   drawHandles(r);
-  if (clover && editLoop == null) $('pResStatus').textContent = 'Tap a loop card to drag or delete its points.';
+  if (erasing) $('pResStatus').textContent = 'Eraser on: tap a stretch you don’t want. Tap Eraser again when done.';
+  else if (clover && editLoop == null) $('pResStatus').textContent = 'Tap a loop card to drag or delete its points.';
+  else if (!drawing && !erasing && !$('pResStatus').textContent) $('pResStatus').textContent = 'Drag a dot to move it, tap it to delete it. Tap the line to add a dot; press and hold anywhere to send the route through that spot.';
 }
 
 // ---------- Moving, deleting and adding points (as in the app) ----------
 
-function clearHandles() { handles.forEach(h => h && h.remove()); handles = []; picked = null; }
+function clearHandles() { handles.forEach(h => h && h.remove()); handles = []; picked = null; if (dotPopup) { dotPopup.remove(); dotPopup = null; } }
 function drawHandles(r) {
   clearHandles();
   const [sLon, sLat] = r.coords[0];
@@ -356,11 +462,26 @@ function drawHandles(r) {
     handles.push(h);
   });
 }
+let dotPopup = null;
 function editRow() {
   handles.forEach((h, i) => h && h.getElement().classList.toggle('picked', i === picked));
+  // The Delete button sits right on the map by the dot, not down in the panel where it's easy to miss.
+  if (dotPopup) { dotPopup.remove(); dotPopup = null; }
+  if (picked != null && handles[picked]) {
+    const box = document.createElement('div'); box.className = 'dotpop';
+    box.innerHTML = '<button type="button" class="mini danger">Delete point</button>';
+    box.querySelector('button').onclick = () => $('pDelPt')?.click();
+    dotPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 16, anchor: 'bottom', className: 'dotpopup' })
+      .setLngLat(handles[picked].getLngLat()).setDOMContent(box).addTo(map);
+  }
   $('pEditRow').innerHTML = (picked != null ? `<button type="button" class="mini danger" id="pDelPt">Delete this point</button>` : '') +
     (undoStack.length ? '<button type="button" class="mini" id="pUndo">↶ Undo</button>' : '') +
-    (drawing && routes.length ? '<button type="button" class="mini" id="pClear">Clear</button>' : '');
+    (drawing && routes.length ? '<button type="button" class="mini" id="pClear">Clear</button>' : '') +
+    (routes[chosen]?.wp?.length && !openSaved ? `<button type="button" class="mini${erasing ? ' on' : ''}" id="pErase" aria-pressed="${erasing}">⌫ Eraser${erasing ? ' on' : ''}</button>` : '');
+  if ($('pErase')) $('pErase').onclick = () => {
+    erasing = !erasing; picked = null; editRow();
+    $('pResStatus').textContent = erasing ? 'Eraser on: tap a stretch you don’t want (a spur, a detour) and the point that pulls the route there goes. Tap Eraser again when done.' : '';
+  };
   if ($('pDelPt')) $('pDelPt').onclick = () => {
     const r = routes[chosen], i = picked;
     const min = r.shape === 'LOOP' && !drawing ? 2 : 1;
@@ -379,7 +500,7 @@ function editRow() {
 }
 
 let editing = false;
-async function edit(wp, shape) {
+async function edit(wp, shape, maxMeters) {
   if (editing || !wp.length) return;
   const r = routes[chosen];
   const sh = shape || (drawing ? s.drawFinish || 'OPEN' : r.shape);
@@ -389,6 +510,14 @@ async function edit(wp, shape) {
     const res = await ask({ type: 'reroute', index: drawing ? -1 : chosen, lat: s.start[1], lon: s.start[0],
       points: JSON.stringify(wp), shape: sh, surfaces: s.surfaces, lit: s.lit, busyOk: s.busyOk });
     if (!res.routes) { $('pResStatus').textContent = 'Couldn’t get a route to that spot. Try a street or trail.'; showResults(); return; }
+    if (maxMeters && res.routes[drawing ? 0 : chosen] && res.routes[drawing ? 0 : chosen].meters > maxMeters) {
+      // Put the engine's copy back, and say why nothing happened.
+      await ask({ type: 'reroute', index: drawing ? -1 : chosen, lat: s.start[1], lon: s.start[0],
+        points: JSON.stringify(r.wp), shape: r.shape, surfaces: s.surfaces, lit: s.lit, busyOk: s.busyOk });
+      showResults();
+      $('pResStatus').textContent = 'A dot there would pull the route off its line. Press and hold the spot instead to send the route through it.';
+      return;
+    }
     undoStack.push({ routes, chosen });
     if (undoStack.length > 30) undoStack.shift();
     routes = res.routes; if (drawing) chosen = 0;
@@ -404,7 +533,7 @@ $('pDraw').onclick = async () => {
   $('pDraw').disabled = true;
   try { await loadArea(area); status(''); } catch (e) { status(`Something went wrong: ${e.message}`); return; }
   finally { $('pDraw').disabled = false; }
-  drawing = true; routes = []; chosen = 0; undoStack = [];
+  drawing = true; routes = []; chosen = 0; undoStack = []; erasing = false;
   showResults();
   $('pResStatus').textContent = 'Tap the map for your first point.';
 };
