@@ -224,6 +224,6 @@ window.addEventListener('hashchange', () => fromHash());
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(e => console.log('sw', e));
   // A new version took over: reload once so the page and its scripts match.
-  let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
+  let reloaded = !navigator.serviceWorker.controller; // first visit: nothing old to replace
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
 }
