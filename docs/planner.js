@@ -3,6 +3,7 @@
 import * as maplibregl from './flyover/maplibre-gl.mjs';
 import { map, showRoute, dist, decodeRoute } from './app.js';
 import { ownPoints, addOwnPoint, removeOwnPoint, allPoints, selectPoint } from './markers.js';
+import { initTour } from './tour.js';
 
 const $ = id => document.getElementById(id);
 const MILE = 1609.344;
@@ -527,3 +528,4 @@ $('pDelRoute').onclick = () => {
   openSaved = null; listSaved(); $('pBack').click();
 };
 listSaved();
+initTour();

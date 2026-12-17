@@ -85,3 +85,16 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 .checks button { display: inline-flex; align-items: center; gap: 8px; }
 .checks button::before { content: ''; width: 18px; height: 18px; border-radius: 5px; border: 2px solid #9aa5a6; background: #fff; box-sizing: border-box; flex: none; }
 .checks button[aria-pressed="true"]::before { border-color: #fff; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%232F4F4F' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat; }
+/* The guided tour: a dimmed page with one control lit up, and a card saying what it does. */
+.tour { position: fixed; inset: 0; z-index: 60; }
+.tour-hole { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(15, 25, 27, .62); outline: 3px solid var(--accent);
+  transition: all .25s ease; pointer-events: none; }
+.tour-card { position: fixed; left: 12px; right: 12px; max-width: 420px; margin: 0 auto; background: #fff; border-radius: 16px;
+  padding: 14px 16px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.3); }
+.tour-card b { font-size: 17px; }
+.tour-card p { margin: 6px 0 10px; font-size: 15px; line-height: 1.4; }
+.tour-row { display: flex; align-items: center; gap: 6px; }
+.tour-row button { padding: 8px 14px; }
+.tour-skip { background: none; color: var(--muted); }
+.tour-n { color: var(--muted); font-size: 13px; }
+#help { font-weight: 700; width: 34px; padding: 6px 0; }
