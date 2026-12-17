@@ -1,0 +1,113 @@
+name: Add area
+
+# Builds a map area pack the app downloads (Ryan, 12/17: "load in the map for a new area"): the offline
+# map tiles, walking graph, hills grid and water/restrooms for a box, zipped, and listed in areas.json.
+# Run it from the GitHub app: Actions > Add area > Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Area name, e.g. Downtown Dallas"
+        required: true
+      bbox:
+        description: "Box as west,south,east,north (about 25 x 25 miles at most), e.g. -96.90,32.70,-96.70,32.86"
+        required: true
+      region:
+        description: "Geofabrik extract the box is in"
+        required: true
+        default: "north-america/us/texas"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: area
+  cancel-in-progress: false
+
+env:
+  # Where the app downloads packs from; must be public for the phone to reach it.
+  MAPS_REPO: ${{ github.repository }}
+
+jobs:
+  area:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the box
+        id: area
+        env:
+          NAME: ${{ inputs.name }}
+          BBOX: ${{ inputs.bbox }}
+        run: |
+          python3 - "$NAME" "$BBOX" >> "$GITHUB_OUTPUT" <<'EOF'
+          import re, sys
+          name, bbox = sys.argv[1].strip(), sys.argv[2]
+          w, s, e, n = [float(x) for x in bbox.split(",")]
+          assert -180 <= w < e <= 180 and -90 <= s < n <= 90, "bbox must be west,south,east,north"
+          assert (e - w) <= 0.6 and (n - s) <= 0.5, "box too big: keep it under about 35 x 35 miles"
+          slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "area"
+          print(f"id={slug}"); print(f"w={w}"); print(f"s={s}"); print(f"e={e}"); print(f"n={n}")
+          EOF
+          cat "$GITHUB_OUTPUT"
+
+      - name: Install tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+          pip install -q osmium numpy pillow
+          gh release download -R protomaps/go-pmtiles -p '*Linux_x86_64.tar.gz' -D /tmp/pmt
+          tar -xzf /tmp/pmt/*.tar.gz -C /tmp/pmt
+
+      - name: Region map data
+        env:
+          REGION: ${{ inputs.region }}
+        run: |
+          case "$REGION" in *[!a-z0-9/-]*) echo "Region must look like north-america/us/texas"; exit 1;; esac
+          mkdir -p data out
+          curl -sSfL --retry 2 --max-time 2400 -o data/region.osm.pbf "https://download.geofabrik.de/$REGION-latest.osm.pbf"
+          osmium extract -b ${{ steps.area.outputs.w }},${{ steps.area.outputs.s }},${{ steps.area.outputs.e }},${{ steps.area.outputs.n }} \
+            data/region.osm.pbf -o data/area.osm.pbf --overwrite
+          rm data/region.osm.pbf
+
+      - name: Walking graph, water and restrooms
+        run: python3 tools/build_graph.py data/area.osm.pbf out/area.graph
+
+      - name: Hills
+        run: python3 tools/build_elevation.py ${{ steps.area.outputs.w }} ${{ steps.area.outputs.s }} ${{ steps.area.outputs.e }} ${{ steps.area.outputs.n }} out/area.elev
+
+      - name: Map tiles
+        run: |
+          for i in 0 1 2 3 4 5 6 7 8 9; do
+            d=$(date -u -d "-$i day" +%Y%m%d)
+            if curl -sfI "https://build.protomaps.com/$d.pmtiles" > /dev/null; then build=$d; break; fi
+          done
+          [ -n "$build" ] || { echo "No Protomaps build in the last 10 days"; exit 1; }
+          /tmp/pmt/pmtiles extract "https://build.protomaps.com/$build.pmtiles" out/area.pmtiles \
+            --bbox=${{ steps.area.outputs.w }},${{ steps.area.outputs.s }},${{ steps.area.outputs.e }},${{ steps.area.outputs.n }} --maxzoom=15
+          ls -lh out
+
+      - name: Publish the pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ inputs.name }}
+        run: |
+          id=${{ steps.area.outputs.id }}
+          (cd out && zip -q -0 ../$id.zip area.graph area.elev area.poi area.pmtiles)
+          size=$(python3 -c "import os;print(round(os.path.getsize('$id.zip')/1e6,1))")
+          gh release view areas -R "$MAPS_REPO" > /dev/null 2>&1 || \
+            gh release create areas -R "$MAPS_REPO" --title "Map areas" --notes "Route Creator map packs, built from OpenStreetMap (ODbL) and Protomaps."
+          gh release download areas -R "$MAPS_REPO" -p areas.json -O areas.json 2>/dev/null || echo "[]" > areas.json
+          python3 - "$id" "$NAME" "$size" <<EOF
+          import json, sys, datetime
+          id, name, size = sys.argv[1], sys.argv[2], float(sys.argv[3])
+          a = [x for x in json.load(open("areas.json")) if x["id"] != id]
+          a.append(dict(id=id, name=name, west=${{ steps.area.outputs.w }}, south=${{ steps.area.outputs.s }},
+                        east=${{ steps.area.outputs.e }}, north=${{ steps.area.outputs.n }}, sizeMb=size,
+                        built=datetime.date.today().isoformat()))
+          json.dump(sorted(a, key=lambda x: x["name"]), open("areas.json", "w"), indent=1)
+          EOF
+          cat areas.json
+          gh release upload areas -R "$MAPS_REPO" "$id.zip" areas.json --clobber

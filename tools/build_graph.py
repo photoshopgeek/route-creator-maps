@@ -1,0 +1,266 @@
+"""Build the app's walking graph from an OpenStreetMap extract.
+
+    python3 tools/build_graph.py data/nfw.osm.pbf out/nfw.graph
+
+The app routes on this graph itself (no GraphHopper on the phone: its custom models
+compile Java bytecode at run time, which Android can't load). The file is small,
+little-endian and read straight into arrays:
+
+    magic "RCG1", int32 version=1, nodes, edges, geometry points, names
+    nodes:  int32 lat[], int32 lon[]               (microdegrees)
+    edges:  int32 from[], int32 to[], float32 length_m[], int8 class[], int8 flags[],
+            int32 name[] (-1 = none), int32 geom_start[edges + 1]
+    geom:   int32 lat[], int32 lon[]                (points between an edge's two nodes)
+    names:  per name: uint16 byte length, UTF-8 bytes
+
+Classes and flags must match Graph.kt.
+"""
+import math
+import os
+import struct
+import sys
+from collections import defaultdict
+
+import osmium
+
+CLASSES = ["footway", "path", "track", "cycleway", "pedestrian", "steps", "residential", "living_street",
+           "service", "unclassified", "tertiary", "secondary", "primary", "trunk", "bridleway", "road"]
+CLASS_ID = {c: i for i, c in enumerate(CLASSES)}
+LINKS = {"tertiary_link": "tertiary", "secondary_link": "secondary", "primary_link": "primary",
+         "trunk_link": "trunk", "sidewalk": "footway", "crossing": "footway"}
+FLAG_SIDEWALK = 1  # a road mapped with a sidewalk on it
+FLAG_UNPAVED = 2
+FLAG_LIT = 4
+FLAG_DEADEND = 8  # off the graph's 2-core: a cul-de-sac, a spur trail, a lot (Ryan, 12/17: no juts)
+FLAG_LOT = 16     # a parking aisle: kept (a trailhead may be reached through one) but costly
+FLAG_PRIVATE = 32  # a private street or path: a gated neighbourhood (Ryan, 12/17), runnable but not filler
+# Gated neighbourhoods are mapped access=private; the people who live there run on them, so those stay in.
+PRIVATE_OK = {"residential", "living_street", "unclassified", "footway", "path", "pedestrian", "cycleway"}
+DROP_SERVICE = {"driveway", "drive-through", "drive_through", "emergency_access"}
+UNPAVED = {"unpaved", "gravel", "fine_gravel", "dirt", "earth", "ground", "grass", "sand", "mud",
+           "compacted", "woodchips", "pebblestone"}
+NO = {"no", "private"}
+
+
+# Street names to print the tags of, to check how a place is mapped (e.g. DEBUG_NAMES="San Francisco Trail").
+DEBUG_NAMES = {n.strip() for n in os.environ.get("DEBUG_NAMES", "").split(",") if n.strip()}
+
+
+def walkable(tags):
+    hw = tags.get("highway")
+    if not hw:
+        return None
+    if hw in ("footway",) and tags.get("footway") in ("sidewalk", "crossing"):
+        cls = "footway"
+    else:
+        cls = LINKS.get(hw, hw)
+    if cls not in CLASS_ID:
+        return None
+    foot = tags.get("foot")
+    if foot in NO:
+        return None
+    if tags.get("access") in NO and foot not in ("yes", "designated", "permissive") and cls not in PRIVATE_OK:
+        return None
+    if tags.get("area") == "yes":
+        # Area outlines (plazas, lots) become rings the route would lap.
+        return None
+    if cls == "service" and tags.get("service") in DROP_SERVICE and foot not in ("yes", "designated"):
+        return None
+    if tags.get("footway") == "access_aisle" and foot not in ("yes", "designated"):
+        return None
+    return cls
+
+
+class Ways(osmium.SimpleHandler):
+    def __init__(self):
+        super().__init__()
+        self.ways = []  # (node ids, coords, class, flags, name)
+        self.use = defaultdict(int)
+        self.pois = []  # (lat, lon, "w" water | "t" restroom)
+
+    def node(self, n):
+        # Water and restrooms for the map (Ryan, 12/17).
+        a = n.tags.get("amenity")
+        kind = "w" if a in ("drinking_water", "water_point") else "t" if a == "toilets" else None
+        if kind and n.tags.get("access") not in ("private", "no", "customers"):
+            self.pois.append((round(n.location.lat, 6), round(n.location.lon, 6), kind))
+
+    def way(self, w):
+        cls = walkable(w.tags)
+        if not cls:
+            return
+        try:
+            ids = [n.ref for n in w.nodes]
+            pts = [(n.lat, n.lon) for n in w.nodes]
+        except osmium.InvalidLocationError:
+            return
+        if len(ids) < 2:
+            return
+        flags = 0
+        if w.tags.get("sidewalk", "no") not in ("no", "none", "separate") or \
+                w.tags.get("sidewalk:both") == "yes" or w.tags.get("sidewalk:left") == "yes" or \
+                w.tags.get("sidewalk:right") == "yes":
+            flags |= FLAG_SIDEWALK
+        if w.tags.get("surface") in UNPAVED or (cls == "track" and "surface" not in w.tags):
+            flags |= FLAG_UNPAVED
+        # Probably lit (Ryan, 12/17: lit streets for dark runs). Streets and sidewalks in town have lights
+        # unless mapped lit=no; trails and park paths are dark unless mapped lit=yes.
+        lit = w.tags.get("lit")
+        off_street = cls in ("path", "track", "bridleway", "cycleway") or \
+            (cls == "footway" and w.tags.get("footway") not in ("sidewalk", "crossing"))
+        if lit == "yes" or (not off_street and lit not in ("no", "disused")):
+            flags |= FLAG_LIT
+        if cls == "service" and w.tags.get("service") == "parking_aisle":
+            flags |= FLAG_LOT
+        if w.tags.get("access") in NO and w.tags.get("foot") not in ("yes", "designated", "permissive"):
+            flags |= FLAG_PRIVATE
+        name = w.tags.get("name") or ""
+        if name in DEBUG_NAMES:
+            print("way", w.id, cls, dict(w.tags))
+        self.ways.append((ids, pts, CLASS_ID[cls], flags, w.tags.get("name")))
+        for i, n in enumerate(ids):
+            self.use[n] += 2 if i in (0, len(ids) - 1) else 1
+
+
+def dist(a, b):
+    lat = math.radians((a[0] + b[0]) / 2)
+    return math.hypot((b[1] - a[1]) * 111320 * math.cos(lat), (b[0] - a[0]) * 110540)
+
+
+def main(src, dst, min_component=200):
+    h = Ways()
+    h.apply_file(src, locations=True)
+    node_index, node_pts = {}, []
+    edges = []  # from, to, length, class, flags, name, geometry
+    names, name_index = [], {}
+
+    def node(osm_id, pt):
+        i = node_index.get(osm_id)
+        if i is None:
+            i = node_index[osm_id] = len(node_pts)
+            node_pts.append(pt)
+        return i
+
+    for ids, pts, cls, flags, name in h.ways:
+        nid = -1
+        if name:
+            nid = name_index.get(name)
+            if nid is None:
+                nid = name_index[name] = len(names)
+                names.append(name)
+        start = 0
+        for k in range(1, len(ids)):
+            if h.use[ids[k]] > 1 or k == len(ids) - 1:
+                seg = pts[start:k + 1]
+                length = sum(dist(a, b) for a, b in zip(seg, seg[1:]))
+                a, b = node(ids[start], pts[start]), node(ids[k], pts[k])
+                if a != b:
+                    edges.append([a, b, max(length, 0.5), cls, flags, nid, seg[1:-1]])
+                start = k
+
+    # Drop small islands (a parking lot path, a mapping gap) so start points snap onto the real network.
+    adj = defaultdict(list)
+    for e in edges:
+        adj[e[0]].append(e[1])
+        adj[e[1]].append(e[0])
+    comp = {}
+    for s in adj:
+        if s in comp:
+            continue
+        stack, members = [s], []
+        comp[s] = s
+        while stack:
+            u = stack.pop()
+            members.append(u)
+            for v in adj[u]:
+                if v not in comp:
+                    comp[v] = s
+                    stack.append(v)
+        if len(members) < min_component:
+            for u in members:
+                comp[u] = None
+    edges = [e for e in edges if comp.get(e[0]) is not None]
+    keep = sorted({e[0] for e in edges} | {e[1] for e in edges})
+    remap = {old: new for new, old in enumerate(keep)}
+    node_pts = [node_pts[i] for i in keep]
+    for e in edges:
+        e[0], e[1] = remap[e[0]], remap[e[1]]
+
+    # Dead ends: peel away everything that isn't on a cycle (lots left out), so the planner never aims for a
+    # cul-de-sac, a spur trail or a lot. What's left is the 2-core of the through network.
+    inc = defaultdict(list)
+    for i, e in enumerate(edges):
+        if not e[4] & FLAG_LOT:
+            inc[e[0]].append(i)
+            inc[e[1]].append(i)
+    deg = {n: len(v) for n, v in inc.items()}
+    stack = [n for n, d in deg.items() if d <= 1]
+    dead = set()
+    while stack:
+        u = stack.pop()
+        if u in dead:
+            continue
+        dead.add(u)
+        for i in inc[u]:
+            v = edges[i][1] if edges[i][0] == u else edges[i][0]
+            if v not in dead:
+                deg[v] -= 1
+                if deg[v] <= 1:
+                    stack.append(v)
+    n_dead = 0
+    for e in edges:
+        if e[0] in dead or e[1] in dead or e[0] not in deg or e[1] not in deg:
+            e[4] |= FLAG_DEADEND
+            n_dead += 1
+    print(f"dead-end edges {n_dead} of {len(edges)}, lot edges {sum(1 for e in edges if e[4] & FLAG_LOT)}, "
+          f"private edges {sum(1 for e in edges if e[4] & FLAG_PRIVATE)}")
+    counts = defaultdict(int)
+    for e in edges:
+        counts[CLASSES[e[3]]] += 1
+    print("edges by class:", dict(sorted(counts.items(), key=lambda kv: -kv[1])))
+
+    geom = []
+    starts = []
+    for e in edges:
+        starts.append(len(geom))
+        geom.extend(e[6])
+    starts.append(len(geom))
+
+    def micro(v):
+        return int(round(v * 1e6))
+
+    with open(dst, "wb") as f:
+        f.write(b"RCG1")
+        f.write(struct.pack("<5i", 1, len(node_pts), len(edges), len(geom), len(names)))
+        f.write(struct.pack(f"<{len(node_pts)}i", *[micro(p[0]) for p in node_pts]))
+        f.write(struct.pack(f"<{len(node_pts)}i", *[micro(p[1]) for p in node_pts]))
+        f.write(struct.pack(f"<{len(edges)}i", *[e[0] for e in edges]))
+        f.write(struct.pack(f"<{len(edges)}i", *[e[1] for e in edges]))
+        f.write(struct.pack(f"<{len(edges)}f", *[e[2] for e in edges]))
+        f.write(struct.pack(f"<{len(edges)}b", *[e[3] for e in edges]))
+        f.write(struct.pack(f"<{len(edges)}b", *[e[4] for e in edges]))
+        f.write(struct.pack(f"<{len(edges)}i", *[e[5] for e in edges]))
+        f.write(struct.pack(f"<{len(starts)}i", *starts))
+        f.write(struct.pack(f"<{len(geom)}i", *[micro(p[0]) for p in geom]))
+        f.write(struct.pack(f"<{len(geom)}i", *[micro(p[1]) for p in geom]))
+        for n in names:
+            b = n.encode("utf-8")[:65535]
+            f.write(struct.pack("<H", len(b)))
+            f.write(b)
+    by_class = defaultdict(float)
+    for e in edges:
+        by_class[CLASSES[e[3]]] += e[2]
+    print(f"nodes {len(node_pts)}, edges {len(edges)}, geometry points {len(geom)}, names {len(names)}")
+    print("km by class:", {k: round(v / 1000) for k, v in sorted(by_class.items(), key=lambda kv: -kv[1])})
+    lit_km = sum(e[2] for e in edges if e[4] & FLAG_LIT) / 1000
+    print(f"probably lit: {round(lit_km)} km of {round(sum(e[2] for e in edges) / 1000)} km")
+    # Water and restrooms beside the graph: one "lat,lon,kind" line each.
+    poi_path = os.path.splitext(dst)[0] + ".poi"
+    with open(poi_path, "w") as f:
+        for lat, lon, kind in h.pois:
+            f.write(f"{lat},{lon},{kind}\n")
+    print(f"water {sum(1 for p in h.pois if p[2] == 'w')}, restrooms {sum(1 for p in h.pois if p[2] == 't')} -> {poi_path}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])
