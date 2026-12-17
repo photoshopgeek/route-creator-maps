@@ -1,8 +1,8 @@
 // Waymark's planner for the web (Ryan, 12/17: "B", the iPhone version): the app's own route engine, compiled to
 // JavaScript, plans loops, out-and-backs and cloverleafs right on the phone from the same map data as the app.
 import * as maplibregl from './flyover/maplibre-gl.mjs';
-import { map, showRoute, dist } from './app.js';
-import { ownPoints, addOwnPoint, removeOwnPoint } from './markers.js';
+import { map, showRoute, dist, decodeRoute } from './app.js';
+import { ownPoints, addOwnPoint, removeOwnPoint, allPoints, selectPoint } from './markers.js';
 
 const $ = id => document.getElementById(id);
 const MILE = 1609.344;
@@ -26,6 +26,7 @@ const seg = (id, values, cur) => `<div class="seg" id="${id}">${values.map(([lab
 $('planner').innerHTML = `
 <div id="pForm">
   <h1>Plan a run</h1>
+  <div class="row"><span>Start at</span><select id="pStartList" aria-label="Start points"></select></div>
   <p id="pWhere" class="hint"></p>
   <div id="pSaveRow" class="minirow"></div>
   <div class="row"><span id="pMilesLabel">Distance</span>
@@ -46,11 +47,12 @@ $('planner').innerHTML = `
   </details>
   <button type="button" id="pGo" class="main wide">Make routes</button>
   <p id="pStatus" class="hint" aria-live="polite"></p>
+  <details id="pSavedBox"><summary id="pSavedTitle">Saved routes</summary><div id="pSaved" class="options"></div></details>
 </div>
 <div id="pResults" hidden>
   <div class="reshead"><button type="button" id="pBack">‹ Change</button><b id="pResTitle"></b></div>
   <div id="pOptions" class="options"></div>
-  <div class="actions"><button type="button" id="pShare">Share a link</button><button type="button" id="pRev">Run it the other way</button></div>
+  <div class="actions"><button type="button" id="pSaveRoute" class="main">Save route</button><button type="button" id="pShare">Share a link</button><button type="button" id="pRev">Run it the other way</button><button type="button" id="pDelRoute" hidden>Delete</button></div>
   <p id="pResStatus" class="hint" aria-live="polite"></p>
 </div>`;
 $('planner').hidden = false;
@@ -99,7 +101,10 @@ function refresh() {
     : 'Tap the map where you’ll start, or <button type="button" id="pLocate" class="link">use my location</button>.';
   const loc = $('pLocate');
   if (loc) loc.onclick = locate;
-  if (s.startName) $('pWhere').textContent = `Starting at ${s.startName}. Tap the map or another pin to move it.`;
+  if (s.startName) $('pWhere').innerHTML = `<span class="picked">✓ Starting at <b></b></span> Tap the map or another pin to move it.`;
+  if (s.startName) $('pWhere').querySelector('b').textContent = s.startName;
+  selectPoint(s.startName ? s.startId : null);
+  fillStartList();
   // Save this start as a pin of your own, kept on this phone, or take one of yours off.
   const own = s.start && ownPoints().find(p => p.lon === s.start[0] && p.lat === s.start[1]);
   $('pSaveRow').innerHTML = !s.start ? '' : own
@@ -108,24 +113,41 @@ function refresh() {
   if ($('pSave')) $('pSave').onclick = () => {
     const n = (prompt('Name this start point', '') || '').trim();
     if (!n) return;
-    addOwnPoint(n, s.start[0], s.start[1]); s.startName = n; pin.remove(); keep(); refresh();
+    const p = addOwnPoint(n, s.start[0], s.start[1]); s.startName = n; s.startId = p.id; pin.remove(); keep(); refresh();
   };
-  if ($('pUnsave')) $('pUnsave').onclick = () => { removeOwnPoint(own.id); s.startName = null; pin.setLngLat(s.start).addTo(map); keep(); refresh(); };
+  if ($('pUnsave')) $('pUnsave').onclick = () => { removeOwnPoint(own.id); s.startName = null; s.startId = null; pin.setLngLat(s.start).addTo(map); keep(); refresh(); };
 }
 
 window.addEventListener('waymark:point', e => {
   if ($('pForm').hidden) return;
   const p = e.detail;
-  s.start = [p.lon, p.lat]; s.startName = p.name; keep();
-  pin.remove(); refresh();
+  pickPoint(p);
 });
+function pickPoint(p, fly = false) {
+  s.start = [p.lon, p.lat]; s.startName = p.name; s.startId = p.id; keep();
+  pin.remove(); refresh();
+  if (fly) map.flyTo({ center: s.start, zoom: Math.max(map.getZoom(), 13) });
+}
+
+// The start points as a list, grouped like the app's.
+const GROUPS = [['ao', 'AOs'], ['trail', 'Trail runs'], ['spot', 'Other popular places'], ['mine', 'Your start points']];
+function fillStartList() {
+  const pts = allPoints(), el = $('pStartList');
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  el.innerHTML = `<option value="">${s.startName ? 'Other spot' : 'Choose…'}</option>` + GROUPS.map(([k, label]) => {
+    const g = pts.filter(p => (p.kind || 'ao') === k);
+    return g.length ? `<optgroup label="${label}">${g.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</optgroup>` : '';
+  }).join('');
+  el.value = s.startName && pts.some(p => p.id === s.startId) ? s.startId : '';
+}
+window.addEventListener('waymark:points', () => { fillStartList(); selectPoint(s.startName ? s.startId : null); });
 
 // ---------- The start ----------
 
 const pin = new maplibregl.Marker({ color: '#AD0C02', draggable: true });
 pin.on('dragend', () => { const p = pin.getLngLat(); setStart([p.lng, p.lat], false); });
 function setStart(c, move = true) {
-  s.start = c; s.startName = null; keep();
+  s.start = c; s.startName = null; s.startId = null; keep();
   if (move) pin.setLngLat(c).addTo(map);
   refresh();
 }
@@ -199,6 +221,7 @@ $('pGo').onclick = async () => {
 };
 
 $('pBack').onclick = () => {
+  openSaved = null;
   $('pResults').hidden = true; $('pForm').hidden = false; $('viewer').hidden = true;
   for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id);
   if (!s.startName) pin.addTo(map); refresh();
@@ -216,6 +239,7 @@ function waysBar(r) {
 }
 
 function showResults() {
+  openSaved = null; $('pResStatus').textContent = ''; $('pRev').hidden = false; $('pSaveRoute').hidden = false; $('pDelRoute').hidden = true;
   $('pForm').hidden = true; $('pResults').hidden = false;
   pin.remove();
   const clover = routes.length === 1 && routes[0].petals.length > 0;
@@ -297,8 +321,8 @@ async function shareLink(r, title) {
   return `${location.origin}${location.pathname}#r=${b64}`;
 }
 $('pShare').onclick = async () => {
-  const r = routes[chosen], title = name(r);
-  const url = await shareLink(r, title);
+  const r = routes[chosen], title = openSaved ? openSaved.name : name(r);
+  const url = openSaved ? `${location.origin}${location.pathname}#r=${openSaved.hash}` : await shareLink(r, title);
   try {
     if (navigator.share) await navigator.share({ url });
     else { await navigator.clipboard.writeText(url); $('pResStatus').textContent = 'Link copied.'; }
@@ -306,3 +330,55 @@ $('pShare').onclick = async () => {
 };
 
 refresh();
+
+// ---------- Picking from the list ----------
+
+$('pStartList').onchange = () => {
+  const p = allPoints().find(x => x.id === $('pStartList').value);
+  if (p) pickPoint(p, true);
+};
+
+// ---------- Saved routes, kept on this phone (like the app's) ----------
+
+const ROUTES_KEY = 'waymark.routes';
+const savedRoutes = () => { try { return JSON.parse(localStorage.getItem(ROUTES_KEY) || '[]'); } catch { return []; } };
+let openSaved = null; // the saved route on screen, if any
+
+function listSaved() {
+  const list = savedRoutes();
+  $('pSavedTitle').textContent = `Saved routes (${list.length})`;
+  $('pSaved').innerHTML = list.length ? list.map(r => `<button type="button" class="option" data-id="${r.id}"><b></b><small></small></button>`).join('')
+    : '<p class="hint">Routes you save show here, on this phone.</p>';
+  [...$('pSaved').querySelectorAll('.option')].forEach((b, i) => {
+    b.querySelector('b').textContent = list[i].name;
+    b.querySelector('small').textContent = `${list[i].miles.toFixed(2)} mi · saved ${new Date(list[i].at).toLocaleDateString()}`;
+  });
+}
+$('pSaved').onclick = async e => {
+  const b = e.target.closest('.option'); if (!b) return;
+  const r = savedRoutes().find(x => x.id === b.dataset.id); if (!r) return;
+  openSaved = r;
+  const route = await decodeRoute(r.hash);
+  route.name = r.name;
+  $('pForm').hidden = true; $('pResults').hidden = false; pin.remove();
+  $('pResTitle').textContent = 'Saved route'; $('pOptions').innerHTML = '';
+  $('pResStatus').textContent = ''; $('pRev').hidden = true; $('pSaveRoute').hidden = true; $('pDelRoute').hidden = false;
+  showRoute(route);
+};
+$('pSaveRoute').onclick = async () => {
+  const r = routes[chosen];
+  const n = (prompt('Name this route', name(r)) || '').trim();
+  if (!n) return;
+  const url = await shareLink(r, n);
+  const list = savedRoutes();
+  list.unshift({ id: 'r' + Date.now().toString(36), name: n, miles: r.meters / MILE, at: Date.now(), hash: url.split('#r=')[1] });
+  localStorage.setItem(ROUTES_KEY, JSON.stringify(list));
+  $('pResStatus').textContent = `Saved as “${n}”. It’s under Saved routes on this phone.`;
+  listSaved();
+};
+$('pDelRoute').onclick = () => {
+  if (!openSaved || !confirm(`Delete “${openSaved.name}”?`)) return;
+  localStorage.setItem(ROUTES_KEY, JSON.stringify(savedRoutes().filter(x => x.id !== openSaved.id)));
+  openSaved = null; listSaved(); $('pBack').click();
+};
+listSaved();

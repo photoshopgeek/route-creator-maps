@@ -15,11 +15,20 @@ export function addOwnPoint(name, lon, lat) {
 }
 export function removeOwnPoint(id) { saveOwn(ownPoints().filter(p => p.id !== id)); draw(); }
 
-let map = null, seed = [], shown = [];
+let map = null, seed = [], shown = [], selected = null;
+
+/** Every start point: his list, then the ones saved on this phone. */
+export function allPoints() { return [...seed, ...ownPoints()]; }
+
+/** Marks the chosen start point on the map (or none). */
+export function selectPoint(id) {
+  selected = id;
+  for (const m of shown) m.getElement().classList.toggle('sel', m.getElement().dataset.id === id);
+}
 
 function pinEl(p) {
   const el = document.createElement('button');
-  el.type = 'button'; el.className = 'spin'; el.setAttribute('aria-label', p.name);
+  el.type = 'button'; el.className = 'spin'; el.setAttribute('aria-label', p.name); el.dataset.id = p.id;
   el.innerHTML = `<svg viewBox="0 0 24 24" width="28" height="28"><path fill="${KIND_COLOR[p.kind] || KIND_COLOR.ao}" stroke="#fff" stroke-width="1.2"
     d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span></span>`;
   el.querySelector('span').textContent = p.name;
@@ -33,6 +42,8 @@ function draw() {
   shown = [...seed, ...ownPoints()].map(p =>
     new maplibregl.Marker({ element: pinEl(p), anchor: 'bottom' }).setLngLat([p.lon, p.lat]).addTo(map));
   labels();
+  selectPoint(selected);
+  window.dispatchEvent(new Event('waymark:points'));
 }
 function labels() { map.getContainer().classList.toggle('labels', map.getZoom() >= 11.5); }
 

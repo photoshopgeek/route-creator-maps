@@ -196,15 +196,18 @@ function openFlyover(route) {
   f.src = 'flyover/index.html';
 }
 
+/** A route from the part of a share link after "#r=". */
+export async function decodeRoute(b64) {
+  const o = await inflate(b64urlBytes(b64));
+  return { name: o.n || 'Route', color: o.c || '#FC4C02', shape: o.s || 'LOOP',
+    coords: decodeLine(o.p), ele: o.e ? decodeInts(o.e) : null, turns: o.t || [], petals: o.k || [] };
+}
+
 async function fromHash() {
   const m = location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);
   if (!m) return false;
   try {
-    const o = await inflate(b64urlBytes(m[1]));
-    showRoute({
-      name: o.n || 'Route', color: o.c || '#FC4C02', shape: o.s || 'LOOP',
-      coords: decodeLine(o.p), ele: o.e ? decodeInts(o.e) : null, turns: o.t || [], petals: o.k || [],
-    });
+    showRoute(await decodeRoute(m[1]));
     return true;
   } catch (e) {
     console.log(e);
@@ -222,7 +225,7 @@ window.addEventListener('hashchange', () => fromHash());
 
 // Works offline once visited, and installs to the home screen (Share > Add to Home Screen on iPhone).
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(e => console.log('sw', e));
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r && r.update()).catch(e => console.log('sw', e));
   // A new version took over: reload once so the page and its scripts match.
   let reloaded = !navigator.serviceWorker.controller; // first visit: nothing old to replace
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });

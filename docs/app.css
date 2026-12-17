@@ -68,3 +68,9 @@ button.mini { padding: 3px 10px; margin-left: 8px; font-size: 13px; background: 
 .spin span { display: none; font-size: 11px; font-weight: 600; background: rgba(255,255,255,.88); border-radius: 4px; padding: 0 4px; white-space: nowrap; color: #1b1b1b; }
 .labels .spin span { display: block; }
 .minirow button.mini { margin: 0 0 4px; }
+.spin.sel { z-index: 5; }
+.spin.sel svg { width: 42px; height: 42px; filter: drop-shadow(0 0 0 #fff) drop-shadow(0 0 4px rgba(173,12,2,.9)); }
+.spin.sel span { display: block; background: #AD0C02; color: #fff; }
+.picked { color: #AD0C02; font-weight: 600; }
+#pStartList { flex: 1; min-width: 0; }
+#pSaved { margin-top: 6px; }
