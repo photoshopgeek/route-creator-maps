@@ -44,7 +44,7 @@ $('planner').innerHTML = `
     <div class="row"><span>Head</span><select id="pHeading">${HEADINGS.map(([l, v]) =>
       `<option value="${v}"${v === s.heading ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="row"><span>Hills</span>${seg('pHills', [['Any', 'ANY'], ['Flatter', 'FLAT'], ['Hillier', 'HILLY']], s.hills)}</div>
-    <label class="check" id="pMustRow" hidden><input type="checkbox" id="pMust"${s.mustRun ? ' checked' : ''}> <span id="pMustLabel"></span></label>
+    <div id="pMustRow" hidden><p class="hint" id="pMustLabel"></p><div class="chips checks" id="pMust"></div></div>
     <label class="check"><input type="checkbox" id="pLit"${s.lit ? ' checked' : ''}> Lit streets (after dark)</label>
     <label class="check"><input type="checkbox" id="pBusy"${s.busyOk ? ' checked' : ''}> Busy roads OK</label>
   </details>
@@ -90,17 +90,26 @@ $('pSurf').onclick = e => {
 $('pHeading').onchange = () => { s.heading = Number($('pHeading').value); keep(); };
 $('pLit').onchange = () => { s.lit = $('pLit').checked; keep(); };
 $('pBusy').onchange = () => { s.busyOk = $('pBusy').checked; keep(); };
-$('pMust').onchange = () => { s.mustRun = $('pMust').checked; keep(); };
-function showMust() {
-  const must = mustStreet();
-  $('pMustRow').hidden = !must;
-  if (must) $('pMustLabel').textContent = `${must.label}? Every loop runs up or down ${must.street}.`;
-}
-// A start's must-run street on Hillier loops (Ryan, 12/17: Elaine from Paradise Cove), or null.
-function mustStreet() {
+$('pMust').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  s.mustRun = s.mustRun === b.dataset.spec ? '' : b.dataset.spec; keep(); showMust();
+};
+// A start's hills to take in on Hillier loops (Ryan, 12/17: Elaine from Paradise Cove, three from Westlake Hills).
+function mustOptions() {
   const p = s.startName && allPoints().find(x => x.id === s.startId);
-  return p && p.must && s.hills === 'HILLY' && s.shape === 'LOOP' ? p.must : null;
+  return p && p.musts && s.hills === 'HILLY' && s.shape === 'LOOP' ? p.musts : null;
 }
+function showMust() {
+  const musts = mustOptions();
+  $('pMustRow').hidden = !musts;
+  if (!musts) return;
+  const pick = mustStreet();
+  $('pMustLabel').textContent = pick ? `Every loop runs up or down ${pick.street}.` : 'Include a hill? Every loop then runs up or down it.';
+  $('pMust').innerHTML = musts.map(m => `<button type="button" aria-pressed="${m === pick}" data-spec="${m.spec}"></button>`).join('');
+  [...$('pMust').children].forEach((b, i) => { b.textContent = musts[i].label; });
+}
+// The hill picked for this start, or null.
+function mustStreet() { return (mustOptions() || []).find(m => m.spec === s.mustRun) || null; }
 $('pMiles').onchange = () => {
   const v = parseFloat($('pMiles').value);
   if (v > 0) s.miles = Math.min(30, Math.max(0.5, v));
@@ -268,9 +277,9 @@ $('pGo').onclick = async () => {
     const clover = s.shape === 'CLOVERLEAF';
     lastArgs = { lat: s.start[1], lon: s.start[0], miles: s.miles, shape: s.shape, surfaces: s.surfaces,
       count: clover ? 1 : 3, heading: s.heading, lit: s.lit, busyOk: s.busyOk, hills: s.hills, loops: clover ? s.loops : 1,
-      mustRun: s.mustRun && mustStreet() ? mustStreet().street : '' };
+      mustRun: mustStreet() ? mustStreet().spec : '' };
     const r = await ask({ type: 'plan', args: lastArgs });
-    if (!r.routes.length && lastArgs.mustRun) { status(`No loop of that distance takes in ${lastArgs.mustRun} from here. Try a longer run.`); return; }
+    if (!r.routes.length && lastArgs.mustRun) { status(`No loop of that distance takes in ${mustStreet().street} from here. Try a longer run.`); return; }
     if (!r.routes.length) { status('No route came out of that start. Try moving the pin onto a street or trail, or another distance.'); return; }
     status('');
     routes = r.routes; chosen = 0; editLoop = null;
