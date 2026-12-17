@@ -7,7 +7,7 @@ import { ownPoints, addOwnPoint, removeOwnPoint, allPoints, selectPoint } from '
 const $ = id => document.getElementById(id);
 const MILE = 1609.344;
 const COLOR = '#FC4C02';
-const SHAPE_NAME = { LOOP: 'loop', OUT_AND_BACK: 'out & back', CLOVERLEAF: 'cloverleaf' };
+const SHAPE_NAME = { LOOP: 'loop', OUT_AND_BACK: 'out & back', CLOVERLEAF: 'cloverleaf', OPEN: 'drawn route' };
 const WAY_NAME = ['trail', 'path', 'quiet road', 'busy road'];
 const WAY_COLOR = ['#2E7D32', '#0072B2', '#9E9E9E', '#D55E00'];
 const HEADINGS = [['Any way', -1], ['North', 0], ['Northeast', 45], ['East', 90], ['Southeast', 135], ['South', 180],
@@ -46,12 +46,18 @@ $('planner').innerHTML = `
     <label class="check"><input type="checkbox" id="pBusy"${s.busyOk ? ' checked' : ''}> Busy roads OK</label>
   </details>
   <button type="button" id="pGo" class="main wide">Make routes</button>
+  <button type="button" id="pDraw" class="wide second">✏️ Draw your own</button>
   <p id="pStatus" class="hint" aria-live="polite"></p>
   <details id="pSavedBox"><summary id="pSavedTitle">Saved routes</summary><div id="pSaved" class="options"></div></details>
 </div>
 <div id="pResults" hidden>
   <div class="reshead"><button type="button" id="pBack">‹ Change</button><b id="pResTitle"></b></div>
+  <div id="pDrawBar" hidden>
+    <p class="hint">Tap the map to add points. Each one joins the last along streets and trails. Drag a dot to move it, tap it to delete it.</p>
+    <div class="row"><span>Finish</span>${seg('pFinish', [['Where I stop', 'OPEN'], ['Back to start', 'LOOP']], s.drawFinish || 'OPEN')}</div>
+  </div>
   <div id="pOptions" class="options"></div>
+  <div id="pEditRow" class="minirow"></div>
   <div class="actions"><button type="button" id="pSaveRoute" class="main">Save route</button><button type="button" id="pShare">Share a link</button><button type="button" id="pRev">Run it the other way</button><button type="button" id="pDelRoute" hidden>Delete</button></div>
   <p id="pResStatus" class="hint" aria-live="polite"></p>
 </div>`;
@@ -152,7 +158,10 @@ function setStart(c, move = true) {
   refresh();
 }
 if (s.start) { if (!s.startName) pin.setLngLat(s.start).addTo(map); map.jumpTo({ center: s.start, zoom: 13 }); }
-map.on('click', e => { if (!$('pForm').hidden) setStart([e.lngLat.lng, e.lngLat.lat]); });
+map.on('click', e => {
+  if (!$('pForm').hidden) setStart([e.lngLat.lng, e.lngLat.lat]);
+  else if (drawing && !openSaved) edit([...(routes[chosen]?.wp || []), [e.lngLat.lng, e.lngLat.lat]]);
+});
 
 function locate() {
   if (!navigator.geolocation) { status('This browser can’t share your location. Tap the map instead.'); return; }
@@ -190,21 +199,28 @@ async function areaFor([lon, lat]) {
 
 // ---------- Planning ----------
 
-let routes = [], chosen = 0, lastArgs = null;
+let routes = [], chosen = 0, lastArgs = null, drawing = false, undoStack = [], picked = null, handles = [];
+
+async function startArea() {
+  if (!s.start) { status('First tap the map where you’ll start.'); return null; }
+  const area = await areaFor(s.start).catch(() => null);
+  if (!area) status(`Waymark has maps for ${areas ? areas.map(a => a.name).join(' and ') : 'a few areas'} so far. That start is outside them.`);
+  return area;
+}
+async function loadArea(area) {
+  status(`Getting the map for ${area.name}…`);
+  const v = encodeURIComponent(area.built || '');
+  await ask({ type: 'load', area: { id: area.id, graph: `data/${area.id}.graph.gz?v=${v}`, elev: `data/${area.id}.elev.gz?v=${v}` } },
+    p => status(`Downloading the map for ${area.name}: ${Math.round(p * 100)}% (only the first time)`));
+}
 
 $('pGo').onclick = async () => {
-  if (!s.start) { status('First tap the map where you’ll start.'); return; }
-  const area = await areaFor(s.start).catch(() => null);
-  if (!area) {
-    status(`Waymark has maps for ${areas ? areas.map(a => a.name).join(' and ') : 'a few areas'} so far. That start is outside them.`);
-    return;
-  }
+  const area = await startArea();
+  if (!area) return;
+  drawing = false; undoStack = [];
   $('pGo').disabled = true;
   try {
-    status(`Getting the map for ${area.name}…`);
-    const v = encodeURIComponent(area.built || '');
-    await ask({ type: 'load', area: { id: area.id, graph: `data/${area.id}.graph.gz?v=${v}`, elev: `data/${area.id}.elev.gz?v=${v}` } },
-      p => status(`Downloading the map for ${area.name}: ${Math.round(p * 100)}% (only the first time)`));
+    await loadArea(area);
     status('Planning routes…');
     const clover = s.shape === 'CLOVERLEAF';
     lastArgs = { lat: s.start[1], lon: s.start[0], miles: s.miles, shape: s.shape, surfaces: s.surfaces,
@@ -221,7 +237,7 @@ $('pGo').onclick = async () => {
 };
 
 $('pBack').onclick = () => {
-  openSaved = null;
+  openSaved = null; drawing = false; clearHandles();
   $('pResults').hidden = true; $('pForm').hidden = false; $('viewer').hidden = true;
   for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id);
   if (!s.startName) pin.addTo(map); refresh();
@@ -243,14 +259,100 @@ function showResults() {
   $('pForm').hidden = true; $('pResults').hidden = false;
   pin.remove();
   const clover = routes.length === 1 && routes[0].petals.length > 0;
-  $('pResTitle').textContent = clover ? 'Your cloverleaf' : `${routes.length} route${routes.length > 1 ? 's' : ''} to pick from`;
-  $('pOptions').innerHTML = clover ? '' : routes.map((r, i) =>
+  $('pDrawBar').hidden = !drawing;
+  $('pResTitle').textContent = drawing ? 'Draw your own' : clover ? 'Your cloverleaf' : `${routes.length} route${routes.length > 1 ? 's' : ''} to pick from`;
+  $('pOptions').innerHTML = clover || drawing ? '' : routes.map((r, i) =>
     `<button type="button" class="option" data-i="${i}" aria-pressed="${i === chosen}"><b>Option ${i + 1} · ${(r.meters / MILE).toFixed(2)} mi</b>${waysBar(r)}</button>`).join('');
   $('pOptions').onclick = e => { const b = e.target.closest('.option'); if (b) { chosen = Number(b.dataset.i); showResults(); } };
   const r = routes[chosen];
+  editRow();
+  if (!r) { // drawing, nothing yet
+    $('viewer').hidden = true; clearHandles();
+    for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id);
+    for (const x of ['pRev', 'pSaveRoute', 'pShare']) $(x).hidden = true;
+    return;
+  }
+  $('pShare').hidden = false;
+  const keepView = drawing || undoStack.length > 0;
+  const view = keepView ? { center: map.getCenter(), zoom: map.getZoom() } : null;
   showRoute({ name: name(r), color: COLOR, shape: r.shape, coords: r.coords, ele: r.ele, turns: r.turns, petals: r.petals });
-  if (clover) addNewLoopButtons();
+  if (view) map.jumpTo(view); // editing: don't jump the map around under his finger
+  if (clover) addNewLoopButtons(); else drawHandles(r);
 }
+
+// ---------- Moving, deleting and adding points (as in the app) ----------
+
+function clearHandles() { handles.forEach(h => h.remove()); handles = []; picked = null; }
+function drawHandles(r) {
+  clearHandles();
+  (r.wp || []).forEach((w, i) => {
+    const el = document.createElement('div');
+    el.className = 'handle'; el.title = `Point ${i + 1}`;
+    const h = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(w).addTo(map);
+    h.on('dragend', () => { const p = h.getLngLat(); const wp = r.wp.map(x => x.slice()); wp[i] = [p.lng, p.lat]; edit(wp); });
+    el.addEventListener('click', e => { e.stopPropagation(); picked = picked === i ? null : i; editRow(); });
+    handles.push(h);
+  });
+}
+function editRow() {
+  handles.forEach((h, i) => h.getElement().classList.toggle('picked', i === picked));
+  $('pEditRow').innerHTML = (picked != null ? `<button type="button" class="mini danger" id="pDelPt">Point ${picked + 1} · Delete</button>` : '') +
+    (undoStack.length ? '<button type="button" class="mini" id="pUndo">↶ Undo</button>' : '') +
+    (drawing && routes.length ? '<button type="button" class="mini" id="pClear">Clear</button>' : '');
+  if ($('pDelPt')) $('pDelPt').onclick = () => {
+    const r = routes[chosen], i = picked;
+    const min = r.shape === 'LOOP' && !drawing ? 2 : 1;
+    if (r.wp.length <= min) { $('pResStatus').textContent = `A route needs at least ${min} point${min > 1 ? 's' : ''}.`; return; }
+    edit(r.wp.filter((_, k) => k !== i));
+  };
+  if ($('pUndo')) $('pUndo').onclick = () => {
+    const prev = undoStack.pop();
+    routes = prev.routes; chosen = prev.chosen; showResults();
+    // The engine works from its own copy: put the old route back there too.
+    const r = routes[chosen];
+    if (r && r.wp && r.wp.length) ask({ type: 'reroute', index: drawing ? -1 : chosen, lat: s.start[1], lon: s.start[0],
+      points: JSON.stringify(r.wp), shape: drawing ? r.shape : r.shape, surfaces: s.surfaces, lit: s.lit, busyOk: s.busyOk });
+  };
+  if ($('pClear')) $('pClear').onclick = () => { undoStack.push({ routes, chosen }); routes = []; chosen = 0; showResults(); };
+}
+
+let editing = false;
+async function edit(wp, shape) {
+  if (editing || !wp.length) return;
+  const r = routes[chosen];
+  const sh = shape || (drawing ? s.drawFinish || 'OPEN' : r.shape);
+  editing = true; picked = null;
+  $('pResStatus').textContent = 'Redrawing…';
+  try {
+    const res = await ask({ type: 'reroute', index: drawing ? -1 : chosen, lat: s.start[1], lon: s.start[0],
+      points: JSON.stringify(wp), shape: sh, surfaces: s.surfaces, lit: s.lit, busyOk: s.busyOk });
+    if (!res.routes) { $('pResStatus').textContent = 'Couldn’t get a route to that spot. Try a street or trail.'; showResults(); return; }
+    undoStack.push({ routes, chosen });
+    if (undoStack.length > 30) undoStack.shift();
+    routes = res.routes; if (drawing) chosen = 0;
+    $('pResStatus').textContent = '';
+    showResults();
+  } catch (e) { $('pResStatus').textContent = `Couldn’t redraw it: ${e.message}`; }
+  finally { editing = false; }
+}
+
+$('pDraw').onclick = async () => {
+  const area = await startArea();
+  if (!area) return;
+  $('pDraw').disabled = true;
+  try { await loadArea(area); status(''); } catch (e) { status(`Something went wrong: ${e.message}`); return; }
+  finally { $('pDraw').disabled = false; }
+  drawing = true; routes = []; chosen = 0; undoStack = [];
+  showResults();
+  $('pResStatus').textContent = 'Tap the map for your first point.';
+};
+$('pFinish').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  for (const x of $('pFinish').children) x.setAttribute('aria-pressed', String(x === b));
+  s.drawFinish = b.dataset.v; keep();
+  const r = routes[chosen];
+  if (r && r.wp.length) edit(r.wp, s.drawFinish);
+};
 
 function addNewLoopButtons() {
   [...$('petals').children].forEach((chip, k) => {
@@ -360,6 +462,7 @@ $('pSaved').onclick = async e => {
   openSaved = r;
   const route = await decodeRoute(r.hash);
   route.name = r.name;
+  drawing = false; clearHandles(); $('pDrawBar').hidden = true; $('pEditRow').innerHTML = '';
   $('pForm').hidden = true; $('pResults').hidden = false; pin.remove();
   $('pResTitle').textContent = 'Saved route'; $('pOptions').innerHTML = '';
   $('pResStatus').textContent = ''; $('pRev').hidden = true; $('pSaveRoute').hidden = true; $('pDelRoute').hidden = false;

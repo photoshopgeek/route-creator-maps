@@ -41,6 +41,8 @@ onmessage = async ({ data: m }) => {
         a.lit, a.busyOk, a.hills, a.loops)) });
     } else if (m.type === 'redraw') {
       reply({ routes: JSON.parse(engine.redrawLoop(m.index, m.k, m.hills)) });
+    } else if (m.type === 'reroute') {
+      reply({ routes: JSON.parse(engine.reroute(m.index, m.lat, m.lon, m.points, m.shape, m.surfaces, m.lit, m.busyOk)) });
     } else if (m.type === 'reverse') {
       reply({ routes: JSON.parse(engine.reverse(m.index)) });
     }
