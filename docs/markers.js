@@ -47,17 +47,27 @@ function draw() {
 }
 function labels() { map.getContainer().classList.toggle('labels', map.getZoom() >= 11.5); }
 
+function poiFeatures(text, features) {
+  for (const line of text.split('\n')) {
+    const [lat, lon, k] = line.split(',');
+    if (k) features.push({ type: 'Feature', properties: { restroom: k.trim() === 't' }, geometry: { type: 'Point', coordinates: [+lon, +lat] } });
+  }
+}
+
 async function pois() {
-  const areas = await (await fetch('data/areas.json')).json();
+  const areas = await (await fetch('data/areas.json')).json().catch(() => []);
   const features = [];
   await Promise.all(areas.map(async a => {
     const res = await fetch(`data/${a.id}.poi?v=${encodeURIComponent(a.built || '')}`);
-    if (!res.ok) return;
-    for (const line of (await res.text()).split('\n')) {
-      const [lat, lon, k] = line.split(',');
-      if (k) features.push({ type: 'Feature', properties: { restroom: k.trim() === 't' }, geometry: { type: 'Point', coordinates: [+lon, +lat] } });
-    }
+    if (res.ok) poiFeatures(await res.text(), features);
   }));
+  // Areas built on the phone keep theirs in the 'waymark-areas' cache.
+  let built = [];
+  try { built = JSON.parse(localStorage.getItem('waymark.areas') || '[]'); } catch {}
+  if (built.length && self.caches) {
+    const c = await caches.open('waymark-areas');
+    await Promise.all(built.map(async a => { const r = await c.match(`area/${a.id}.poi`); if (r) poiFeatures(await r.text(), features); }));
+  }
   return { type: 'FeatureCollection', features };
 }
 
@@ -68,6 +78,10 @@ export async function initMarkers(m) {
   draw();
   const data = await pois().catch(() => null);
   if (!data) return;
+  window.addEventListener('waymark:pois', e => {
+    poiFeatures(e.detail || '', data.features);
+    map.getSource('pois')?.setData(data);
+  });
   const add = () => {
     if (map.getSource('pois')) return;
     map.addSource('pois', { type: 'geojson', data });

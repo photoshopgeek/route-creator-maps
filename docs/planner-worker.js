@@ -3,6 +3,75 @@ import * as engine from './engine/engine.js';
 
 let loaded = null;
 
+// Areas built here from OpenStreetMap (Overpass) and the AWS terrain tiles, kept in their own cache.
+const AREAS = 'waymark-areas';
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+
+async function overpass(query, report) {
+  let last = null;
+  for (const url of OVERPASS) {
+    try {
+      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }) });
+      if (!res.ok) { last = new Error(`the map server said ${res.status}`); continue; }
+      let got = 0;
+      const counted = res.body.pipeThrough(new TransformStream({
+        transform(chunk, c) { got += chunk.length; report(got); c.enqueue(chunk); },
+      }));
+      const text = await new Response(counted).text();
+      if (!text.trimStart().startsWith('{')) { last = new Error('the map server was busy'); continue; }
+      return text;
+    } catch (e) { last = e; }
+  }
+  throw new Error(`Couldn't get the map data (${last && last.message || 'no answer'}). Try again in a minute.`);
+}
+
+async function tileHeights(url) {
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const img = await createImageBitmap(await res.blob());
+  const c = new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true });
+  c.drawImage(img, 0, 0);
+  const px = c.getImageData(0, 0, 256, 256).data;
+  const out = new Float32Array(65536);
+  for (let i = 0; i < 65536; i++) out[i] = px[4 * i] * 256 + px[4 * i + 1] + px[4 * i + 2] / 256 - 32768;
+  return out;
+}
+
+async function buildArea(m, progress) {
+  const [box, query] = engine.areaQuery(m.lat, m.lon).split('|');
+  const [south, west, north, east] = box.split(',').map(Number);
+  const text = await overpass(query, got => progress({ step: 'download', mb: got / 1e6 }));
+  progress({ step: 'build' });
+  const info = JSON.parse(engine.buildArea(text));
+  if (info.nodes < 50) throw new Error('The map server sent back no streets for that spot. Try again in a minute.');
+  const cache = await caches.open(AREAS);
+  await cache.put(`area/${m.id}.graph`, new Response(engine.builtGraph()));
+  await cache.put(`area/${m.id}.poi`, new Response(info.pois));
+  const tiles = engine.hillTiles(south, west, north, east).split('\n').map(l => l.split(','));
+  let done = 0;
+  for (let i = 0; i < tiles.length; i += 6) {
+    await Promise.all(tiles.slice(i, i + 6).map(async ([x, y, url]) => {
+      const h = await tileHeights(url).catch(() => null);
+      if (h) engine.hillTile(+x, +y, h);
+      progress({ step: 'hills', share: ++done / tiles.length });
+    }));
+  }
+  const elev = engine.hillBuild();
+  if (elev.length) await cache.put(`area/${m.id}.elev`, new Response(elev));
+  loaded = m.id;
+  return { south, west, north, east, nodes: info.nodes, summary: info.summary, pois: info.pois };
+}
+
+async function loadBuilt(id) {
+  const cache = await caches.open(AREAS);
+  const g = await cache.match(`area/${id}.graph`);
+  if (!g) throw new Error('missing');
+  engine.loadGraph(new Int8Array(await g.arrayBuffer()));
+  const e = await cache.match(`area/${id}.elev`);
+  if (e) engine.loadElevation(new Int8Array(await e.arrayBuffer()));
+}
+
 async function bytes(url, report) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Couldn't download the map data (${res.status})`);
@@ -21,7 +90,17 @@ async function bytes(url, report) {
 onmessage = async ({ data: m }) => {
   const reply = o => postMessage({ req: m.req, ...o });
   try {
-    if (m.type === 'load') {
+    if (m.type === 'build') {
+      reply({ area: await buildArea(m, p => postMessage({ req: m.req, progress: p })) });
+    } else if (m.type === 'drop') {
+      const cache = await caches.open(AREAS);
+      for (const k of ['graph', 'elev', 'poi']) await cache.delete(`area/${m.id}.${k}`);
+      if (loaded === m.id) loaded = null;
+      reply({ ok: true });
+    } else if (m.type === 'load' && m.area.built === 'device') {
+      if (loaded !== m.area.id) { loaded = null; await loadBuilt(m.area.id); loaded = m.area.id; }
+      reply({ ok: true });
+    } else if (m.type === 'load') {
       if (loaded !== m.area.id) {
         loaded = null;
         let g = 0, e = 0;

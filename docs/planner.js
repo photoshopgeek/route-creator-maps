@@ -191,24 +191,50 @@ function ask(msg, progress) {
 }
 
 let areas = null;
+// Areas built on the phone from OpenStreetMap for starts outside the published maps (Ryan, 12/17), newest first.
+const BUILT_KEY = 'waymark.areas';
+const MARGIN = 0.05; // about 3 miles: a start this close to a built area's edge gets a new area around it
+const KEEP_BUILT = 8;
+function builtAreas() { try { return JSON.parse(localStorage.getItem(BUILT_KEY) || '[]'); } catch { return []; } }
+function saveBuilt(list) { localStorage.setItem(BUILT_KEY, JSON.stringify(list)); }
+
 async function areaFor([lon, lat]) {
-  areas ??= await (await fetch('data/areas.json', { cache: 'no-cache' })).json();
+  areas ??= await (await fetch('data/areas.json', { cache: 'no-cache' })).json().catch(() => []);
   const inside = areas.filter(a => lon >= a.west && lon <= a.east && lat >= a.south && lat <= a.north);
   inside.sort((a, b) => (a.east - a.west) * (a.north - a.south) - (b.east - b.west) * (b.north - b.south));
-  return inside[0] || null;
+  if (inside[0]) return inside[0];
+  return builtAreas().find(a => lon >= a.west + MARGIN && lon <= a.east - MARGIN && lat >= a.south + MARGIN && lat <= a.north - MARGIN)
+    || { id: `around-${lat.toFixed(3)}-${lon.toFixed(3)}`, name: s.startName ? `around ${s.startName}` : 'around your start',
+      built: 'device', lat, lon, fresh: true };
 }
-
 // ---------- Planning ----------
 
 let routes = [], chosen = 0, lastArgs = null, drawing = false, undoStack = [], picked = null, handles = [];
 
 async function startArea() {
   if (!s.start) { status('First tap the map where you’ll start.'); return null; }
-  const area = await areaFor(s.start).catch(() => null);
-  if (!area) status(`Waymark has maps for ${areas ? areas.map(a => a.name).join(' and ') : 'a few areas'} so far. That start is outside them.`);
-  return area;
+  return areaFor(s.start).catch(e => { status(`Something went wrong: ${e.message}`); return null; });
 }
 async function loadArea(area) {
+  if (area.built === 'device') {
+    if (!area.fresh) {
+      try { await ask({ type: 'load', area }); return; }
+      catch (e) { if (e.message !== 'missing') throw e; saveBuilt(builtAreas().filter(a => a.id !== area.id)); }
+    }
+    status(`Getting the streets and trails ${area.name} (about 8 miles each way, only the first time)…`);
+    const r = await ask({ type: 'build', id: area.id, lat: area.lat, lon: area.lon }, p => {
+      if (p.step === 'download') status(`Downloading the streets and trails ${area.name}: ${p.mb.toFixed(1)} MB…`);
+      else if (p.step === 'build') status('Building the map for routes…');
+      else if (p.step === 'hills') status(`Adding the hills: ${Math.round(p.share * 100)}%`);
+    });
+    const made = { id: area.id, name: area.name, built: 'device', lat: area.lat, lon: area.lon,
+      south: r.area.south, west: r.area.west, north: r.area.north, east: r.area.east, made: new Date().toISOString().slice(0, 10) };
+    const list = [made, ...builtAreas().filter(a => a.id !== area.id)];
+    for (const old of list.splice(KEEP_BUILT)) ask({ type: 'drop', id: old.id }).catch(() => {});
+    saveBuilt(list);
+    window.dispatchEvent(new CustomEvent('waymark:pois', { detail: r.area.pois }));
+    return;
+  }
   status(`Getting the map for ${area.name}…`);
   const v = encodeURIComponent(area.built || '');
   await ask({ type: 'load', area: { id: area.id, graph: `data/${area.id}.graph.gz?v=${v}`, elev: `data/${area.id}.elev.gz?v=${v}` } },
