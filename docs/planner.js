@@ -224,6 +224,8 @@ async function areaFor([lon, lat]) {
 // ---------- Planning ----------
 
 let routes = [], chosen = 0, lastArgs = null, drawing = false, undoStack = [], picked = null, handles = [];
+// The cloverleaf loop whose points are shown for editing (Ryan, 12/17: "select a particular route below and it show edit points").
+let editLoop = null;
 
 async function startArea() {
   if (!s.start) { status('First tap the map where you’ll start.'); return null; }
@@ -271,7 +273,7 @@ $('pGo').onclick = async () => {
     if (!r.routes.length && lastArgs.mustRun) { status(`No loop of that distance takes in ${lastArgs.mustRun} from here. Try a longer run.`); return; }
     if (!r.routes.length) { status('No route came out of that start. Try moving the pin onto a street or trail, or another distance.'); return; }
     status('');
-    routes = r.routes; chosen = 0;
+    routes = r.routes; chosen = 0; editLoop = null;
     showResults();
   } catch (e) {
     console.log(e);
@@ -320,15 +322,23 @@ function showResults() {
   const view = keepView ? { center: map.getCenter(), zoom: map.getZoom() } : null;
   showRoute({ name: name(r), color: COLOR, shape: r.shape, coords: r.coords, ele: r.ele, turns: r.turns, petals: r.petals });
   if (view) map.jumpTo(view); // editing: don't jump the map around under his finger
-  if (clover) addNewLoopButtons(); else drawHandles(r);
+  if (clover) addNewLoopButtons();
+  drawHandles(r);
+  if (clover && editLoop == null) $('pResStatus').textContent = 'Tap a loop card to drag or delete its points.';
 }
 
 // ---------- Moving, deleting and adding points (as in the app) ----------
 
-function clearHandles() { handles.forEach(h => h.remove()); handles = []; picked = null; }
+function clearHandles() { handles.forEach(h => h && h.remove()); handles = []; picked = null; }
 function drawHandles(r) {
   clearHandles();
+  const [sLon, sLat] = r.coords[0];
+  let loop = 0;
   (r.wp || []).forEach((w, i) => {
+    // A cloverleaf's points between loops sit on the start: they stay in the list but get no dot. Only the loop
+    // picked below shows its dots.
+    if (r.petals.length && Math.abs(w[0] - sLon) < 0.0005 && Math.abs(w[1] - sLat) < 0.0004) { handles.push(null); loop++; return; }
+    if (r.petals.length && loop !== editLoop) { handles.push(null); return; }
     const el = document.createElement('div');
     el.className = 'handle'; el.title = `Point ${i + 1}`;
     const h = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(w).addTo(map);
@@ -338,8 +348,8 @@ function drawHandles(r) {
   });
 }
 function editRow() {
-  handles.forEach((h, i) => h.getElement().classList.toggle('picked', i === picked));
-  $('pEditRow').innerHTML = (picked != null ? `<button type="button" class="mini danger" id="pDelPt">Point ${picked + 1} · Delete</button>` : '') +
+  handles.forEach((h, i) => h && h.getElement().classList.toggle('picked', i === picked));
+  $('pEditRow').innerHTML = (picked != null ? `<button type="button" class="mini danger" id="pDelPt">Delete this point</button>` : '') +
     (undoStack.length ? '<button type="button" class="mini" id="pUndo">↶ Undo</button>' : '') +
     (drawing && routes.length ? '<button type="button" class="mini" id="pClear">Clear</button>' : '');
   if ($('pDelPt')) $('pDelPt').onclick = () => {
@@ -399,11 +409,22 @@ $('pFinish').onclick = e => {
 
 function addNewLoopButtons() {
   [...$('petals').children].forEach((chip, k) => {
+    chip.classList.add('pick');
+    chip.classList.toggle('sel', k === editLoop);
+    chip.setAttribute('role', 'button');
+    chip.onclick = e => {
+      if (e.target.closest('button')) return;
+      editLoop = editLoop === k ? null : k; picked = null;
+      [...$('petals').children].forEach((c, j) => c.classList.toggle('sel', j === editLoop));
+      drawHandles(routes[chosen]); editRow();
+      $('pResStatus').textContent = editLoop == null ? '' : `Drag loop ${k + 1}’s dots to reshape it, or tap one to delete it.`;
+    };
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'mini'; b.textContent = 'New loop';
     b.onclick = async () => {
       $('pResStatus').textContent = `Drawing a new loop ${k + 1}…`;
       try {
+        editLoop = null;
         const r = await ask({ type: 'redraw', index: chosen, k, hills: s.hills });
         routes = r.routes; $('pResStatus').textContent = ''; showResults();
       } catch (e) { $('pResStatus').textContent = `Couldn’t redraw it: ${e.message}`; }

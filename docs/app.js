@@ -20,6 +20,19 @@ export const map = new maplibregl.Map({
   container: 'map', style: MAP_STYLE, center: [-97.33, 32.9], zoom: 11, attributionControl: { compact: true },
 });
 map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
+// The bottom panel folds down to a strip so the map has nearly the whole screen (Ryan, 12/17), as in the app.
+new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
+{
+  const panel = document.getElementById('panel'), fold = document.getElementById('fold');
+  const set = folded => {
+    panel.classList.toggle('folded', folded);
+    fold.setAttribute('aria-expanded', String(!folded));
+    fold.setAttribute('aria-label', folded ? 'Open the panel' : 'Fold the panel down');
+  };
+  fold.onclick = () => set(!panel.classList.contains('folded'));
+  // Tapping the strip itself opens it again.
+  panel.addEventListener('click', e => { if (panel.classList.contains('folded') && e.target !== fold && !fold.contains(e.target)) { e.preventDefault(); e.stopPropagation(); set(false); } }, true);
+}
 map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), 'top-right');
 
 let satellite = localStorage.getItem('waymark.sat') === '1';

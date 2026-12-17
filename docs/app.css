@@ -98,3 +98,15 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 .tour-skip { background: none; color: var(--muted); }
 .tour-n { color: var(--muted); font-size: 13px; }
 #help { font-weight: 700; width: 34px; padding: 6px 0; }
+/* A cloverleaf's loop cards: tap one to show its points for editing. */
+.petals div.pick { cursor: pointer; }
+.petals div.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+/* Edit dots sit above the start-point pins, so a dot near a pin can still be dragged. */
+.maplibregl-marker.handle { z-index: 5; }
+/* The fold handle at the top of the panel; folded, the panel is a strip with its first line showing. */
+#fold { display: block; margin: -8px auto 6px; padding: 6px 24px; background: none; border-radius: 12px; }
+#fold span { display: block; width: 38px; height: 5px; border-radius: 3px; background: #c5cdcd; position: relative; }
+#fold span::after { content: '⌄'; position: absolute; left: 50%; top: -15px; transform: translateX(-50%); color: var(--muted); font-size: 16px; display: none; }
+#panel.folded { max-height: 78px; overflow: hidden; cursor: pointer; }
+#panel.folded #fold span::after { content: '⌃'; display: block; top: -14px; }
+#panel { transition: max-height .2s ease; }

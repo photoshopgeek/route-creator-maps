@@ -44,6 +44,7 @@ function place() {
 }
 
 function show() {
+  document.getElementById('panel')?.classList.remove('folded');
   const step = STEPS[i];
   const more = document.getElementById('pMore');
   if (more) more.open = !!step.open;
