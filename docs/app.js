@@ -102,6 +102,79 @@ export function dist(a, b) {
 
 // ---------- Showing a route ----------
 
+// ---------- Colouring the line by hills or by kind of path (as in the app) ----------
+
+const GRADE_COLORS = ['#009E73', '#E69F00', '#D55E00'];
+const WAY_COLORS = ['#009E73', '#0072B2', '#9E9E9E', '#D55E00'];
+const KEYS = {
+  HILLS: ['Grade', [['Under 3%', GRADE_COLORS[0]], ['3–6%', GRADE_COLORS[1]], ['Over 6%', GRADE_COLORS[2]]]],
+  WAY: ['Path', [['Trail', WAY_COLORS[0]], ['Sidewalk', WAY_COLORS[1]], ['Quiet road', WAY_COLORS[2]], ['Busy road', WAY_COLORS[3]]]],
+};
+let colorBy = localStorage.getItem('waymark.colorBy') || 'ROUTE';
+let lastRoute = null, lastPieces = null;
+const legendBox = document.createElement('div');
+legendBox.id = 'legend'; legendBox.hidden = true;
+map.getContainer().appendChild(legendBox);
+
+/** Each point's grade in percent, over about 60 m around it (the app's Elevation.grades). */
+function grades(ele, along, span = 60) {
+  const n = ele.length, out = new Array(n).fill(0);
+  let a = 0, b = 0;
+  for (let i = 0; i < n; i++) {
+    while (a < i && along[i] - along[a] > span / 2) a++;
+    while (b < n - 1 && along[b] - along[i] < span / 2) b++;
+    const run = along[b] - along[a];
+    out[i] = run < 5 ? 0 : (ele[b] - ele[a]) / run * 100;
+  }
+  return out;
+}
+
+/** The colour of each segment, or null when the line is one colour. */
+function segColors(route) {
+  const n = route.coords.length - 1;
+  if (colorBy === 'HILLS' && route.ele && route.ele.length === n + 1) {
+    const g = grades(route.ele, route.along);
+    return Array.from({ length: n }, (_, i) => { const a = Math.abs((g[i] + g[i + 1]) / 2); return GRADE_COLORS[a >= 6 ? 2 : a >= 3 ? 1 : 0]; });
+  }
+  if (colorBy === 'WAY' && route.way && route.way.length >= n) return Array.from({ length: n }, (_, i) => WAY_COLORS[route.way[i]] || WAY_COLORS[2]);
+  return null;
+}
+
+function lineFeatures(route, starts, pieces) {
+  const cols = segColors(route);
+  if (!cols) return pieces.map((p, k) => ({ type: 'Feature', properties: {
+    color: starts.length > 1 ? PETAL_COLORS[k % PETAL_COLORS.length] : route.color }, geometry: { type: 'LineString', coordinates: p } }));
+  const out = [];
+  let from = 0;
+  for (let i = 1; i <= cols.length; i++) {
+    if (i === cols.length || cols[i] !== cols[from]) {
+      out.push({ type: 'Feature', properties: { color: cols[from] }, geometry: { type: 'LineString', coordinates: route.coords.slice(from, i + 1) } });
+      from = i;
+    }
+  }
+  return out;
+}
+
+function colorRow(route) {
+  const box = $('colorBy');
+  const can = { ROUTE: true, HILLS: !!(route.ele && route.ele.length > 1), WAY: !!(route.way && route.way.length) };
+  const mode = can[colorBy] ? colorBy : 'ROUTE';
+  for (const b of box.querySelectorAll('button')) { b.hidden = !can[b.dataset.v]; b.setAttribute('aria-pressed', String(b.dataset.v === mode)); }
+  box.parentElement.hidden = !can.HILLS && !can.WAY;
+  const key = KEYS[mode];
+  const lg = legendBox;
+  lg.hidden = !key;
+  if (key) lg.innerHTML = `<b>${key[0]}</b>` + key[1].map(([t, c]) => `<span><i style="background:${c}"></i>${t}</span>`).join('');
+}
+
+$('colorBy').onclick = e => {
+  const b = e.target.closest('button'); if (!b || !lastRoute) return;
+  colorBy = b.dataset.v; localStorage.setItem('waymark.colorBy', colorBy);
+  colorRow(lastRoute);
+  const src = map.getSource('route');
+  if (src) src.setData({ type: 'FeatureCollection', features: lineFeatures(lastRoute, lastPieces.starts, lastPieces.pieces) });
+};
+
 export function showRoute(route) {
   // route: { name, color, shape, coords, ele | null, turns: [[i, kind, onto]], petals: [start index...] }
   const { coords } = route;
@@ -134,8 +207,9 @@ export function showRoute(route) {
 
   drawChart(route);
 
-  const features = pieces.map((p, k) => ({ type: 'Feature', properties: {
-    color: starts.length > 1 ? PETAL_COLORS[k % PETAL_COLORS.length] : route.color }, geometry: { type: 'LineString', coordinates: p } }));
+  lastRoute = route; lastPieces = { starts, pieces };
+  colorRow(route);
+  const features = lineFeatures(route, starts, pieces);
   const miles = [];
   for (let m = 1; m * MILE < total; m++) {
     const d = m * MILE; let i = 1; while (along[i] < d) i++;

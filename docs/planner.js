@@ -293,7 +293,7 @@ $('pGo').onclick = async () => {
 $('pBack').onclick = () => {
   openSaved = null; drawing = false; clearHandles();
   $('pResults').hidden = true; $('pForm').hidden = false; $('viewer').hidden = true;
-  for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id);
+  for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id); $('legend').hidden = true;
   if (!s.startName) pin.addTo(map); refresh();
 };
 
@@ -322,14 +322,14 @@ function showResults() {
   editRow();
   if (!r) { // drawing, nothing yet
     $('viewer').hidden = true; clearHandles();
-    for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id);
+    for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id); $('legend').hidden = true;
     for (const x of ['pRev', 'pSaveRoute', 'pShare']) $(x).hidden = true;
     return;
   }
   $('pShare').hidden = false;
   const keepView = drawing || undoStack.length > 0;
   const view = keepView ? { center: map.getCenter(), zoom: map.getZoom() } : null;
-  showRoute({ name: name(r), color: COLOR, shape: r.shape, coords: r.coords, ele: r.ele, turns: r.turns, petals: r.petals });
+  showRoute({ name: name(r), color: COLOR, shape: r.shape, coords: r.coords, ele: r.ele, turns: r.turns, petals: r.petals, way: r.way });
   if (view) map.jumpTo(view); // editing: don't jump the map around under his finger
   if (clover) addNewLoopButtons();
   drawHandles(r);

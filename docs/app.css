@@ -110,3 +110,11 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 #panel.folded { max-height: 78px; overflow: hidden; cursor: pointer; }
 #panel.folded #fold span::after { content: '⌃'; display: block; top: -14px; }
 #panel { transition: max-height .2s ease; }
+
+.colorrow { margin: 6px 0 2px; }
+.colorrow .seg button { padding: 6px 4px; font-size: 14px; }
+#legend { position: absolute; left: 8px; bottom: 8px; z-index: 6; background: rgba(255,255,255,.94); border-radius: 10px;
+  padding: 6px 10px; font-size: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.2); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; max-width: calc(100% - 60px); }
+#legend[hidden] { display: none; }
+#legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+#legend i { width: 14px; height: 5px; border-radius: 3px; display: inline-block; }
