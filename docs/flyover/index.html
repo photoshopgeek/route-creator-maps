@@ -71,7 +71,8 @@ let playing = false, speed = 1, progress = 0, last = 0, bearing = 0, started = f
 let duration = 30000;
 
 const $ = id => document.getElementById(id);
-const bridge = window.Waymark || { close() { history.back(); } };
+// Looked up when used: the web page sets window.Waymark after this page has loaded.
+const bridge = { close() { (window.Waymark || { close() { history.back(); } }).close(); } };
 
 function dist(a, b) {
   const R = 6371000, toR = Math.PI / 180;

@@ -188,7 +188,7 @@ function openFlyover(route) {
   f.hidden = false;
   f.onload = () => {
     const w = f.contentWindow;
-    w.Waymark = { close() { f.hidden = true; f.src = 'about:blank'; } };
+    w.Waymark = { close() { f.onload = null; f.hidden = true; f.src = 'about:blank'; } };
     const data = { coords: route.coords, color: route.color, ele: route.ele, satellite: true };
     const go = () => { if (w.startFlyover && !w.flyoverStarted) { w.flyoverStarted = true; w.startFlyover(data); } else if (!w.startFlyover) setTimeout(go, 100); };
     go();
