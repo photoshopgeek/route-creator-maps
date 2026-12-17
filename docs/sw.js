@@ -1,6 +1,6 @@
 // Waymark's service worker: the page, the engine and the map data stay on the phone, so planning works with a
 // weak signal and the page opens from the home screen. Map tiles always come from the network.
-const CACHE = 'waymark-v2';
+const CACHE = 'waymark-v3';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'fit.js', 'planner.js', 'planner-worker.js', 'markers.js', 'engine/engine.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'flyover/maplibre-gl.mjs', 'flyover/maplibre-gl-worker.mjs',
   'flyover/maplibre-gl-shared.mjs', 'flyover/maplibre-gl.css'];
@@ -31,7 +31,8 @@ self.addEventListener('fetch', e => {
     return;
   }
   // Everything else: the network first, the copy on the phone when there's no signal.
-  e.respondWith(fetch(e.request).then(res => {
+  // no-cache: check with the server every time, past GitHub Pages' 10-minute browser cache, so updates show at once.
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return res;
   }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));

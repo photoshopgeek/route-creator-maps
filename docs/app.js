@@ -221,4 +221,9 @@ if (!(await fromHash())) {
 window.addEventListener('hashchange', () => fromHash());
 
 // Works offline once visited, and installs to the home screen (Share > Add to Home Screen on iPhone).
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.log('sw', e));
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(e => console.log('sw', e));
+  // A new version took over: reload once so the page and its scripts match.
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
+}
