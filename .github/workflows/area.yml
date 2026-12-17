@@ -122,6 +122,7 @@ jobs:
           mkdir -p docs/data
           gzip -9 -c out/area.graph > docs/data/$id.graph.gz
           gzip -9 -c out/area.elev > docs/data/$id.elev.gz
+          cp out/area.poi docs/data/$id.poi
           python3 - "$id" "$NAME" "$REGION" <<EOF
           import json, sys, datetime, os
           id, name, region = sys.argv[1:4]

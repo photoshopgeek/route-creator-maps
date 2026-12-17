@@ -1,0 +1,15 @@
+[
+ {"id": "ao-armadillo-springs", "name": "Armadillo Springs", "lat": 32.960458, "lon": -97.228189, "kind": "ao"},
+ {"id": "ao-block-party", "name": "Block Party", "lat": 32.921809, "lon": -97.193873, "kind": "ao"},
+ {"id": "ao-cool-runnings", "name": "Cool Runnings", "lat": 32.875942, "lon": -97.257172, "kind": "ao"},
+ {"id": "ao-old-school", "name": "Old School", "lat": 32.916556, "lon": -97.312029, "kind": "ao"},
+ {"id": "ao-paradise-cove", "name": "Paradise Cove", "lat": 32.924985, "lon": -97.247921, "kind": "ao"},
+ {"id": "ao-the-bunker", "name": "The Bunker", "lat": 32.889216, "lon": -97.278225, "kind": "ao"},
+ {"id": "ao-the-village", "name": "The Village", "lat": 32.947162, "lon": -97.276738, "kind": "ao"},
+ {"id": "ao-thrasher", "name": "Thrasher", "lat": 33.006433, "lon": -97.229373, "kind": "ao"},
+ {"id": "trail-eagle-mountain", "name": "Eagle Mountain Park", "lat": 32.935335, "lon": -97.480226, "kind": "trail"},
+ {"id": "trail-knob-hill", "name": "Knob Hill", "lat": 33.044677, "lon": -97.207057, "kind": "trail"},
+ {"id": "trail-sansom-1", "name": "Sansom Park 1", "lat": 32.795708, "lon": -97.412999, "kind": "trail"},
+ {"id": "trail-sansom-2", "name": "Sansom Park 2", "lat": 32.795012, "lon": -97.409821, "kind": "trail"},
+ {"id": "spot-westlake-hills", "name": "Westlake Hills", "lat": 32.986394, "lon": -97.182429, "kind": "spot"}
+]

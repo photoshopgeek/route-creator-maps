@@ -41,6 +41,7 @@ jobs:
             python3 tools/build_elevation.py "$w" "$s" "$e" "$n" out/area.elev
             gzip -9 -c out/area.graph > "docs/data/$id.graph.gz"
             gzip -9 -c out/area.elev > "docs/data/$id.elev.gz"
+            cp out/area.poi "docs/data/$id.poi"
           done < areas.txt
           python3 - <<'PY'
           import json, datetime

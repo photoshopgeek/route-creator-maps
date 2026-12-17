@@ -2,6 +2,7 @@
 // JavaScript, plans loops, out-and-backs and cloverleafs right on the phone from the same map data as the app.
 import * as maplibregl from './flyover/maplibre-gl.mjs';
 import { map, showRoute, dist } from './app.js';
+import { ownPoints, addOwnPoint, removeOwnPoint } from './markers.js';
 
 const $ = id => document.getElementById(id);
 const MILE = 1609.344;
@@ -26,6 +27,7 @@ $('planner').innerHTML = `
 <div id="pForm">
   <h1>Plan a run</h1>
   <p id="pWhere" class="hint"></p>
+  <div id="pSaveRow" class="minirow"></div>
   <div class="row"><span id="pMilesLabel">Distance</span>
     <div class="stepper"><button type="button" data-d="-0.5" aria-label="Shorter">−</button>
       <input id="pMiles" inputmode="decimal" value="${s.miles}" aria-label="Miles"><span>mi</span>
@@ -54,6 +56,7 @@ $('planner').innerHTML = `
 $('planner').hidden = false;
 $('empty').hidden = true;
 $('planOwn').hidden = true;
+window.waymarkPlanner = true;
 
 // ---------- The form ----------
 
@@ -96,18 +99,37 @@ function refresh() {
     : 'Tap the map where you’ll start, or <button type="button" id="pLocate" class="link">use my location</button>.';
   const loc = $('pLocate');
   if (loc) loc.onclick = locate;
+  if (s.startName) $('pWhere').textContent = `Starting at ${s.startName}. Tap the map or another pin to move it.`;
+  // Save this start as a pin of your own, kept on this phone, or take one of yours off.
+  const own = s.start && ownPoints().find(p => p.lon === s.start[0] && p.lat === s.start[1]);
+  $('pSaveRow').innerHTML = !s.start ? '' : own
+    ? '<button type="button" class="mini" id="pUnsave">Remove this start point</button>'
+    : s.startName ? '' : '<button type="button" class="mini" id="pSave">＋ Save this start point</button>';
+  if ($('pSave')) $('pSave').onclick = () => {
+    const n = (prompt('Name this start point', '') || '').trim();
+    if (!n) return;
+    addOwnPoint(n, s.start[0], s.start[1]); s.startName = n; pin.remove(); keep(); refresh();
+  };
+  if ($('pUnsave')) $('pUnsave').onclick = () => { removeOwnPoint(own.id); s.startName = null; pin.setLngLat(s.start).addTo(map); keep(); refresh(); };
 }
+
+window.addEventListener('waymark:point', e => {
+  if ($('pForm').hidden) return;
+  const p = e.detail;
+  s.start = [p.lon, p.lat]; s.startName = p.name; keep();
+  pin.remove(); refresh();
+});
 
 // ---------- The start ----------
 
 const pin = new maplibregl.Marker({ color: '#AD0C02', draggable: true });
 pin.on('dragend', () => { const p = pin.getLngLat(); setStart([p.lng, p.lat], false); });
 function setStart(c, move = true) {
-  s.start = c; keep();
+  s.start = c; s.startName = null; keep();
   if (move) pin.setLngLat(c).addTo(map);
   refresh();
 }
-if (s.start) { pin.setLngLat(s.start).addTo(map); map.jumpTo({ center: s.start, zoom: 13 }); }
+if (s.start) { if (!s.startName) pin.setLngLat(s.start).addTo(map); map.jumpTo({ center: s.start, zoom: 13 }); }
 map.on('click', e => { if (!$('pForm').hidden) setStart([e.lngLat.lng, e.lngLat.lat]); });
 
 function locate() {
@@ -179,7 +201,7 @@ $('pGo').onclick = async () => {
 $('pBack').onclick = () => {
   $('pResults').hidden = true; $('pForm').hidden = false; $('viewer').hidden = true;
   for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id);
-  pin.addTo(map); refresh();
+  if (!s.startName) pin.addTo(map); refresh();
 };
 
 function name(r) {

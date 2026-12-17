@@ -2,6 +2,7 @@
 // the 3D flyover, and GPX and Garmin FIT downloads. The whole route travels in the link (#r=...), nothing is stored.
 import * as maplibregl from './flyover/maplibre-gl.mjs';
 import { fitCourse, gpx, TURN_SAY } from './fit.js';
+import { initMarkers } from './markers.js';
 
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const SAT = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}';
@@ -37,6 +38,13 @@ function applySat() {
 }
 satBtn.onclick = () => { satellite = !satellite; localStorage.setItem('waymark.sat', satellite ? '1' : '0'); applySat(); };
 map.on('load', applySat);
+initMarkers(map).catch(e => console.log('markers', e));
+// On a shared route, a tapped start point just shows its name; the planner uses it as the start.
+window.addEventListener('waymark:point', e => {
+  if (window.waymarkPlanner) return;
+  const p = e.detail;
+  new maplibregl.Popup({ closeButton: false, offset: 24 }).setLngLat([p.lon, p.lat]).setText(p.name).addTo(map);
+});
 
 // ---------- Decoding a shared link ----------
 
