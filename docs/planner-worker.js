@@ -117,7 +117,7 @@ onmessage = async ({ data: m }) => {
     } else if (m.type === 'plan') {
       const a = m.args;
       reply({ routes: JSON.parse(engine.plan(a.lat, a.lon, a.miles, a.shape, a.surfaces, a.count, a.heading,
-        a.lit, a.busyOk, a.hills, a.loops)) });
+        a.lit, a.busyOk, a.hills, a.loops, a.mustRun || '')) });
     } else if (m.type === 'redraw') {
       reply({ routes: JSON.parse(engine.redrawLoop(m.index, m.k, m.hills)) });
     } else if (m.type === 'reroute') {
