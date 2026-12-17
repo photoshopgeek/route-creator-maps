@@ -1,0 +1,31 @@
+:root { --slate: #2F4F4F; --accent: #FC4C02; --bg: #f6f7f7; --ink: #1b2426; --muted: #5d6b6d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+body { display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; background: var(--slate); color: #fff; }
+.logo { width: 30px; height: 30px; border-radius: 8px; }
+.brand { font-weight: 650; font-size: 19px; }
+.spacer { flex: 1; }
+#map { flex: 1 1 55%; min-height: 240px; }
+#panel { flex: 0 1 auto; max-height: 50%; overflow-y: auto; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); background: #fff;
+         box-shadow: 0 -4px 14px rgba(0,0,0,.12); border-radius: 16px 16px 0 0; margin-top: -14px; position: relative; z-index: 2; }
+h1 { font-size: 19px; margin: 0 0 10px; }
+.stats { display: flex; gap: 8px; }
+.stats div { flex: 1; }
+.stats b { display: block; font-size: 24px; }
+.stats span { color: var(--muted); font-size: 13px; }
+.petals { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.petals div { border: 1px solid #d5dbdb; border-radius: 10px; padding: 6px 10px; font-size: 14px; }
+.petals i { display: inline-block; width: 16px; height: 5px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+#chart { width: 100%; height: 60px; margin-top: 10px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+button { font: inherit; border: 0; border-radius: 22px; padding: 10px 16px; background: #e8eded; color: var(--ink); font-weight: 600; cursor: pointer; }
+button.main { background: var(--accent); color: #fff; }
+button.chip { background: rgba(255,255,255,.16); color: #fff; padding: 6px 12px; font-size: 14px; }
+button.chip[aria-pressed="true"] { background: #fff; color: var(--slate); }
+.hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+#turns { margin: 10px 0 0; padding-left: 22px; font-size: 15px; }
+#turns li { padding: 3px 0; }
+#turns small { color: var(--muted); }
+#flyover { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 50; background: #1b2426; }
+.maplibregl-ctrl-attrib { font-size: 10px; }

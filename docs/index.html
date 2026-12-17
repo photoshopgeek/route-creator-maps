@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waymark</title>
+<meta name="theme-color" content="#2F4F4F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Waymark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="flyover/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <img src="icons/icon-192.png" alt="" class="logo">
+  <span class="brand">Waymark</span>
+  <span class="spacer"></span>
+  <button id="sat" class="chip" aria-pressed="false">Satellite</button>
+</header>
+<div id="map"></div>
+<section id="panel">
+  <div id="viewer" hidden>
+    <h1 id="name">Route</h1>
+    <div class="stats">
+      <div><b id="miles">–</b><span>miles</span></div>
+      <div><b id="climb">–</b><span>feet climb</span></div>
+      <div><b id="loops">–</b><span id="loopsLabel">shape</span></div>
+    </div>
+    <div id="petals" class="petals"></div>
+    <svg id="chart" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Elevation"></svg>
+    <div class="actions">
+      <button id="fly" class="main">3D flyover</button>
+      <button id="gpx">GPX</button>
+      <button id="fit">Garmin FIT</button>
+      <button id="turnsBtn">Turns</button>
+    </div>
+    <p class="hint">GPX opens in Samsung Health, Strava, Apple Watch apps such as WorkOutDoors, and most watches. FIT is a Garmin course with turn prompts: open it with Garmin Connect.</p>
+    <ol id="turns" hidden></ol>
+  </div>
+  <div id="planner" hidden></div>
+  <div id="empty" hidden>
+    <h1>Waymark</h1>
+    <p>Running routes, made in the Waymark app and shared as a link. Open a route link to see it here.</p>
+  </div>
+</section>
+<iframe id="flyover" title="3D flyover" hidden></iframe>
+<script type="module" src="app.js"></script>
+</body>
+</html>

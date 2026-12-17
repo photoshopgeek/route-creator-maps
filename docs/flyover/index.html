@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>
+  html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #1b2426; overflow: hidden; }
+  body { font-family: system-ui, -apple-system, Roboto, sans-serif; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 12px calc(14px + env(safe-area-inset-bottom));
+         display: flex; flex-direction: column; gap: 10px; background: linear-gradient(transparent, rgba(0,0,0,.65) 35%); }
+  .stats { display: flex; justify-content: space-between; color: #fff; font-size: 15px; text-shadow: 0 1px 3px #000; padding: 0 4px; }
+  .stats b { font-size: 22px; font-weight: 700; display: block; }
+  .track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.3); margin: 0 4px; }
+  .track div { height: 100%; width: 0; border-radius: 2px; background: var(--c, #FC4C02); }
+  .buttons { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  button { border: 0; border-radius: 22px; padding: 10px 16px; font-size: 15px; font-weight: 600;
+           background: rgba(255,255,255,.92); color: #1b2426; }
+  button.main { background: var(--c, #FC4C02); color: #fff; }
+  #msg { position: absolute; top: 40%; left: 0; right: 0; text-align: center; color: #fff; font-size: 16px;
+         text-shadow: 0 1px 3px #000; pointer-events: none; }
+  .maplibregl-ctrl-attrib { font-size: 10px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="msg">Loading the 3D map…</div>
+<div class="bar">
+  <div class="stats">
+    <span><b id="dist">0.00</b>miles</span>
+    <span style="text-align:center"><b id="elev">–</b>feet up</span>
+    <span style="text-align:right"><b id="grade">–</b>grade</span>
+  </div>
+  <div class="track"><div id="prog"></div></div>
+  <div class="buttons">
+    <button id="play" class="main">Pause</button>
+    <button id="again">Restart</button>
+    <button id="layer">Map</button>
+    <button id="speed">1×</button>
+    <button id="close">Close</button>
+  </div>
+</div>
+<script>
+  // Say what went wrong instead of a blank screen.
+  window.addEventListener('error', e => { const m = document.getElementById('msg'); if (m) m.textContent = 'The 3D map hit a problem: ' + (e.message || e); });
+  setTimeout(() => { if (!window.flyoverReady) { const m = document.getElementById('msg'); if (m) m.textContent = "The 3D map didn't load. Check the connection and try again."; } }, 12000);
+</script>
+<script type="module">
+import * as maplibregl from './maplibre-gl.mjs';
+
+// Free, keyless, public-domain sources (Ryan, 12/17: "add 3D terrain and satellite to the flyover").
+// Elevation: Mapzen/AWS Terrain Tiles (open data on AWS). Imagery: USGS National Map (NAIP, public domain).
+const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const SAT = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}';
+const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const EXAGGERATION = 1.6;
+
+const satStyle = {
+  version: 8,
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  sources: {
+    sat: { type: 'raster', tiles: [SAT], tileSize: 256, maxzoom: 16, attribution: 'Imagery: USGS' },
+  },
+  layers: [{ id: 'sat', type: 'raster', source: 'sat' }],
+};
+
+let route = null;      // { coords: [[lon, lat]], along: [m], total: m, color, ele: [m] | null }
+let map = null;
+let satellite = true;
+let playing = false, speed = 1, progress = 0, last = 0, bearing = 0, started = false;
+let duration = 30000;
+
+const $ = id => document.getElementById(id);
+const bridge = window.Waymark || { close() { history.back(); } };
+
+function dist(a, b) {
+  const R = 6371000, toR = Math.PI / 180;
+  const dLat = (b[1] - a[1]) * toR, dLon = (b[0] - a[0]) * toR;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * toR) * Math.cos(b[1] * toR) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function bearingTo(a, b) {
+  const x = (b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), y = b[1] - a[1];
+  return (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+}
+function indexAt(d) {
+  let lo = 0, hi = route.along.length - 1;
+  while (lo < hi - 1) { const m = (lo + hi) >> 1; if (route.along[m] <= d) lo = m; else hi = m; }
+  return lo;
+}
+function pointAt(d) {
+  const k = indexAt(d), a = route.coords[k], b = route.coords[Math.min(k + 1, route.coords.length - 1)];
+  const seg = route.along[k + 1] - route.along[k] || 1, t = Math.min(1, Math.max(0, (d - route.along[k]) / seg));
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+function addOurLayers() {
+  if (!map.getSource('dem')) {
+    map.addSource('dem', { type: 'raster-dem', tiles: [DEM], tileSize: 256, maxzoom: 15, encoding: 'terrarium',
+      attribution: 'Terrain: Mapzen, AWS Open Data' });
+    map.addSource('shade', { type: 'raster-dem', tiles: [DEM], tileSize: 256, maxzoom: 15, encoding: 'terrarium' });
+  }
+  map.setTerrain({ source: 'dem', exaggeration: EXAGGERATION });
+  if (!map.getLayer('hills')) map.addLayer({ id: 'hills', type: 'hillshade', source: 'shade',
+    paint: { 'hillshade-exaggeration': satellite ? 0.25 : 0.45, 'hillshade-shadow-color': '#2b2b2b' } });
+  if (map.setSky) map.setSky({ 'sky-color': '#8fb8e0', 'horizon-color': '#dfe9f2', 'fog-color': '#e8eef2',
+    'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.4 });
+  if (!route) return;
+  if (!map.getSource('route')) map.addSource('route', { type: 'geojson', lineMetrics: true,
+    data: { type: 'Feature', geometry: { type: 'LineString', coordinates: route.coords } } });
+  if (!map.getLayer('route-casing')) map.addLayer({ id: 'route-casing', type: 'line', source: 'route',
+    layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 9, 'line-opacity': 0.85 } });
+  if (!map.getLayer('route-line')) map.addLayer({ id: 'route-line', type: 'line', source: 'route',
+    layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-width': 5, 'line-gradient': gradient(0) } });
+  if (!map.getSource('runner')) map.addSource('runner', { type: 'geojson', data: runner(route.coords[0]) });
+  if (!map.getLayer('runner-halo')) map.addLayer({ id: 'runner-halo', type: 'circle', source: 'runner',
+    paint: { 'circle-radius': 13, 'circle-color': '#ffffff', 'circle-opacity': 0.9, 'circle-pitch-alignment': 'map' } });
+  if (!map.getLayer('runner')) map.addLayer({ id: 'runner', type: 'circle', source: 'runner',
+    paint: { 'circle-radius': 8, 'circle-color': route.color, 'circle-pitch-alignment': 'map' } });
+}
+
+function runner(p) { return { type: 'Feature', geometry: { type: 'Point', coordinates: p } }; }
+function gradient(f) {
+  // Run part in the route colour, the rest pale, like Strava's flyby.
+  const done = route.color, rest = 'rgba(255,255,255,0.55)';
+  if (f <= 0.0001) return ['interpolate', ['linear'], ['line-progress'], 0, rest, 1, rest];
+  if (f >= 0.9999) return ['interpolate', ['linear'], ['line-progress'], 0, done, 1, done];
+  return ['step', ['line-progress'], done, f, rest];
+}
+
+function feetUp(uptoIndex) {
+  if (!route.ele) return null;
+  let up = 0;
+  for (let i = 1; i <= uptoIndex && i < route.ele.length; i++) { const d = route.ele[i] - route.ele[i - 1]; if (d > 0) up += d; }
+  return up * 3.28084;
+}
+
+function show(d) {
+  const k = indexAt(d);
+  $('dist').textContent = (d / 1609.344).toFixed(2);
+  $('prog').style.width = (100 * d / route.total).toFixed(1) + '%';
+  const up = feetUp(k);
+  $('elev').textContent = up == null ? '–' : Math.round(up);
+  if (route.ele) {
+    // Grade over the next 100 m.
+    let j = k; while (j < route.along.length - 1 && route.along[j] - route.along[k] < 100) j++;
+    const run = route.along[j] - route.along[k];
+    $('grade').textContent = run > 20 ? (100 * (route.ele[j] - route.ele[k]) / run).toFixed(0) + '%' : '–';
+  }
+}
+
+function frame(now) {
+  if (!playing) return;
+  const dt = last ? now - last : 16;
+  last = now;
+  progress = Math.min(1, progress + dt * speed / duration);
+  const d = progress * route.total;
+  const p = pointAt(d);
+  // Look ahead along the route and turn gently toward it.
+  const ahead = pointAt(Math.min(route.total, d + 250));
+  const want = bearingTo(p, ahead);
+  const diff = ((want - bearing + 540) % 360) - 180;
+  bearing = (bearing + diff * Math.min(1, 0.0025 * dt * speed) + 360) % 360;
+  map.jumpTo({ center: p, bearing, pitch: 64, zoom: 15.4 });
+  map.getSource('runner')?.setData(runner(p));
+  map.setPaintProperty('route-line', 'line-gradient', gradient(progress));
+  show(d);
+  if (progress >= 1) { finish(); return; }
+  requestAnimationFrame(frame);
+}
+
+function overview(ms) {
+  const b = new maplibregl.LngLatBounds(route.coords[0], route.coords[0]);
+  route.coords.forEach(c => b.extend(c));
+  map.fitBounds(b, { padding: { top: 60, bottom: 200, left: 40, right: 40 }, pitch: 50, bearing: 20, duration: ms });
+}
+
+function finish() {
+  playing = false;
+  $('play').textContent = 'Play';
+  map.setPaintProperty('route-line', 'line-gradient', gradient(1));
+  overview(2500);
+}
+
+function play() {
+  if (progress >= 1) restart();
+  playing = true; last = 0;
+  $('play').textContent = 'Pause';
+  if (!started) {
+    started = true;
+    const p0 = route.coords[0];
+    bearing = bearingTo(p0, pointAt(Math.min(route.total, 250)));
+    map.flyTo({ center: p0, zoom: 15.4, pitch: 64, bearing, duration: 2500, essential: true });
+    map.once('moveend', () => { if (playing) requestAnimationFrame(frame); });
+  } else requestAnimationFrame(frame);
+}
+
+function pause() { playing = false; $('play').textContent = 'Play'; }
+
+function restart() {
+  progress = 0; started = false;
+  map.getSource('runner')?.setData(runner(route.coords[0]));
+  map.setPaintProperty('route-line', 'line-gradient', gradient(0));
+  show(0);
+}
+
+function setLayer(sat) {
+  satellite = sat;
+  $('layer').textContent = sat ? 'Map' : 'Satellite';
+  const wasPlaying = playing;
+  playing = false;
+  map.setStyle(sat ? satStyle : MAP_STYLE, { diff: false });
+  map.once('style.load', () => {
+    addOurLayers();
+    map.setPaintProperty('route-line', 'line-gradient', gradient(progress));
+    if (wasPlaying) { playing = true; last = 0; requestAnimationFrame(frame); }
+  });
+}
+
+$('play').onclick = () => playing ? pause() : play();
+$('again').onclick = () => { pause(); restart(); play(); };
+$('layer').onclick = () => setLayer(!satellite);
+$('speed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('speed').textContent = speed + '×'; };
+$('close').onclick = () => bridge.close();
+
+// Called by the app with the route: { coords: [[lon, lat]...], color: '#hex', ele: [m...] | null, satellite: bool }.
+window.startFlyover = async (data) => {
+  // Load the map's worker from a blob, so it starts the same way whatever serves the page.
+  try {
+    const src = await (await fetch('maplibre-gl-worker.mjs')).text();
+    maplibregl.setWorkerUrl(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  } catch (e) { console.log('worker blob failed', e); }
+  const coords = data.coords;
+  const along = [0];
+  for (let i = 1; i < coords.length; i++) along.push(along[i - 1] + dist(coords[i - 1], coords[i]));
+  route = { coords, along, total: along[along.length - 1], color: data.color || '#FC4C02', ele: data.ele || null };
+  document.documentElement.style.setProperty('--c', route.color);
+  // About 8 seconds a mile, 25 to 100 seconds, then 1×, 2× or 4×.
+  duration = Math.min(100000, Math.max(25000, route.total / 1609.344 * 8000));
+  satellite = data.satellite !== false;
+  $('layer').textContent = satellite ? 'Map' : 'Satellite';
+  map = new maplibregl.Map({
+    container: 'map', style: satellite ? satStyle : MAP_STYLE, center: coords[0], zoom: 13, pitch: 45,
+    maxPitch: 80, attributionControl: false, interactive: true,
+  });
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+  map.on('style.load', () => {
+    addOurLayers();
+    if (!started && !playing) {
+      $('msg').textContent = '';
+      overview(0);
+      show(0);
+      setTimeout(play, 1500);
+    }
+  });
+  map.on('error', e => console.log('map error', e && e.error && e.error.message));
+};
+if (window.pendingFlyover && !window.flyoverStarted) { window.flyoverStarted = true; window.startFlyover(window.pendingFlyover); }
+window.flyoverReady = true;
+</script>
+</body>
+</html>

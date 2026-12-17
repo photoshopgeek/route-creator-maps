@@ -1,0 +1,213 @@
+// Waymark's web page (Ryan, 12/17): a route shared from the app as a link opens here on any phone, with the map,
+// the 3D flyover, and GPX and Garmin FIT downloads. The whole route travels in the link (#r=...), nothing is stored.
+import * as maplibregl from './flyover/maplibre-gl.mjs';
+import { fitCourse, gpx, TURN_SAY } from './fit.js';
+
+const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const SAT = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}';
+const PETAL_COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9'];
+const MILE = 1609.344, FEET = 3.28084;
+const $ = id => document.getElementById(id);
+
+// Start the map's worker from a blob, the same way the app's flyover does.
+try {
+  const src = await (await fetch('flyover/maplibre-gl-worker.mjs')).text();
+  maplibregl.setWorkerUrl(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+} catch (e) { console.log('worker blob failed', e); }
+
+export const map = new maplibregl.Map({
+  container: 'map', style: MAP_STYLE, center: [-97.33, 32.9], zoom: 11, attributionControl: { compact: true },
+});
+map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
+map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), 'top-right');
+
+let satellite = localStorage.getItem('waymark.sat') === '1';
+const satBtn = $('sat');
+function applySat() {
+  satBtn.setAttribute('aria-pressed', String(satellite));
+  if (!map.isStyleLoaded()) return;
+  if (satellite && !map.getSource('sat')) {
+    map.addSource('sat', { type: 'raster', tiles: [SAT], tileSize: 256, maxzoom: 16, attribution: 'Imagery: USGS' });
+    // Under the roads' labels: before the first symbol layer.
+    const firstSymbol = map.getStyle().layers.find(l => l.type === 'symbol')?.id;
+    map.addLayer({ id: 'sat', type: 'raster', source: 'sat' }, firstSymbol);
+  } else if (!satellite && map.getSource('sat')) {
+    map.removeLayer('sat'); map.removeSource('sat');
+  }
+}
+satBtn.onclick = () => { satellite = !satellite; localStorage.setItem('waymark.sat', satellite ? '1' : '0'); applySat(); };
+map.on('load', applySat);
+
+// ---------- Decoding a shared link ----------
+
+function b64urlBytes(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s);
+  return Uint8Array.from(bin, c => c.charCodeAt(0));
+}
+
+async function inflate(bytes) {
+  const ds = new DecompressionStream('deflate-raw');
+  const text = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();
+  return JSON.parse(text);
+}
+
+function decodeNums(str) {
+  const out = []; let i = 0;
+  while (i < str.length) {
+    let res = 0, shift = 0, b;
+    do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    out.push(res & 1 ? ~(res >> 1) : res >> 1);
+  }
+  return out;
+}
+
+function decodeLine(str) {
+  const n = decodeNums(str), coords = [];
+  let lat = 0, lon = 0;
+  for (let i = 0; i + 1 < n.length; i += 2) { lat += n[i]; lon += n[i + 1]; coords.push([lon / 1e5, lat / 1e5]); }
+  return coords;
+}
+
+function decodeInts(str) { let v = 0; return decodeNums(str).map(d => (v += d)); }
+
+export function dist(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b[1] - a[1]) * r, dLon = (b[0] - a[0]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+// ---------- Showing a route ----------
+
+export function showRoute(route) {
+  // route: { name, color, shape, coords, ele | null, turns: [[i, kind, onto]], petals: [start index...] }
+  const { coords } = route;
+  const along = [0];
+  for (let i = 1; i < coords.length; i++) along.push(along[i - 1] + dist(coords[i - 1], coords[i]));
+  route.along = along;
+  const total = along[along.length - 1];
+  document.title = `${route.name} · Waymark`;
+  $('viewer').hidden = false; $('empty').hidden = true;
+  $('name').textContent = route.name;
+  $('miles').textContent = (total / MILE).toFixed(2);
+
+  let climb = null;
+  if (route.ele) { climb = 0; for (let i = 1; i < route.ele.length; i++) climb += Math.max(0, route.ele[i] - route.ele[i - 1]); }
+  $('climb').textContent = climb == null ? '–' : Math.round(climb * FEET);
+
+  // Cloverleaf loops, each its own colour and miles.
+  const starts = [0, ...(route.petals || [])];
+  const pieces = starts.map((s, k) => coords.slice(s, (starts[k + 1] ?? coords.length - 1) + 1));
+  if (starts.length > 1) {
+    $('loops').textContent = starts.length; $('loopsLabel').textContent = 'loops';
+    $('petals').innerHTML = pieces.map((p, k) => {
+      let m = 0; for (let i = 1; i < p.length; i++) m += dist(p[i - 1], p[i]);
+      return `<div><i style="background:${PETAL_COLORS[k % PETAL_COLORS.length]}"></i>Loop ${k + 1} · ${(m / MILE).toFixed(2)} mi</div>`;
+    }).join('');
+  } else {
+    $('loops').textContent = { LOOP: 'Loop', OUT_AND_BACK: 'Out & back', OPEN: 'One way' }[route.shape] || 'Route';
+    $('loopsLabel').textContent = 'shape';
+  }
+
+  drawChart(route);
+
+  const features = pieces.map((p, k) => ({ type: 'Feature', properties: {
+    color: starts.length > 1 ? PETAL_COLORS[k % PETAL_COLORS.length] : route.color }, geometry: { type: 'LineString', coordinates: p } }));
+  const miles = [];
+  for (let m = 1; m * MILE < total; m++) {
+    const d = m * MILE; let i = 1; while (along[i] < d) i++;
+    const t = (d - along[i - 1]) / (along[i] - along[i - 1] || 1);
+    miles.push({ type: 'Feature', properties: { label: String(m) }, geometry: { type: 'Point', coordinates: [
+      coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * t, coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * t] } });
+  }
+  const add = () => {
+    for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id);
+    for (const id of ['route', 'miles', 'start']) if (map.getSource(id)) map.removeSource(id);
+    map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features } });
+    map.addSource('miles', { type: 'geojson', data: { type: 'FeatureCollection', features: miles } });
+    map.addSource('start', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Point', coordinates: coords[0] } } });
+    map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#fff', 'line-width': 8 } });
+    map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': ['get', 'color'], 'line-width': 5 } });
+    map.addLayer({ id: 'miles-dot', type: 'circle', source: 'miles', paint: { 'circle-radius': 9, 'circle-color': '#fff',
+      'circle-stroke-color': route.color, 'circle-stroke-width': 2 } });
+    map.addLayer({ id: 'miles-label', type: 'symbol', source: 'miles', layout: { 'text-field': ['get', 'label'], 'text-size': 11,
+      'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#1b2426' } });
+    map.addLayer({ id: 'start-dot', type: 'circle', source: 'start', paint: { 'circle-radius': 8, 'circle-color': '#AD0C02',
+      'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
+    const b = new maplibregl.LngLatBounds(coords[0], coords[0]); coords.forEach(c => b.extend(c));
+    map.fitBounds(b, { padding: 40, duration: 0 });
+  };
+  if (map.isStyleLoaded()) add(); else map.once('load', add);
+
+  // Turns.
+  $('turns').innerHTML = route.turns.filter(t => t[1] !== 7).map(([i, kind, onto]) =>
+    `<li>${TURN_SAY[kind]}${onto ? ' onto ' + escapeHtml(onto) : ''} <small>at ${(along[Math.min(i, along.length - 1)] / MILE).toFixed(2)} mi</small></li>`).join('')
+    || '<li>No turns to call out.</li>';
+  $('turnsBtn').onclick = () => { $('turns').hidden = !$('turns').hidden; };
+
+  const safe = route.name.replace(/[^A-Za-z0-9 ._-]/g, '').trim() || 'route';
+  $('gpx').onclick = () => save(new Blob([gpx(route.name, coords)], { type: 'application/gpx+xml' }), `${safe}.gpx`);
+  $('fit').onclick = () => save(new Blob([fitCourse(route.name, coords, along, route.turns)], { type: 'application/octet-stream' }), `${safe}.fit`);
+  $('fly').onclick = () => openFlyover(route);
+}
+
+function escapeHtml(s) { return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function drawChart(route) {
+  const svg = $('chart');
+  if (!route.ele || route.ele.length < 2) { svg.style.display = 'none'; return; }
+  svg.style.display = '';
+  const { ele, along } = route, total = along[along.length - 1];
+  const lo = Math.min(...ele), hi = Math.max(...ele), span = Math.max(hi - lo, 8);
+  const pts = ele.map((e, i) => `${(300 * along[i] / total).toFixed(1)},${(58 - 54 * (e - lo) / span).toFixed(1)}`);
+  svg.innerHTML = `<polygon points="0,60 ${pts.join(' ')} 300,60" fill="${route.color}" fill-opacity=".25"/>` +
+    `<polyline points="${pts.join(' ')}" fill="none" stroke="${route.color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+}
+
+function save(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function openFlyover(route) {
+  const f = $('flyover');
+  f.hidden = false;
+  f.onload = () => {
+    const w = f.contentWindow;
+    w.Waymark = { close() { f.hidden = true; f.src = 'about:blank'; } };
+    const data = { coords: route.coords, color: route.color, ele: route.ele, satellite: true };
+    const go = () => { if (w.startFlyover && !w.flyoverStarted) { w.flyoverStarted = true; w.startFlyover(data); } else if (!w.startFlyover) setTimeout(go, 100); };
+    go();
+  };
+  f.src = 'flyover/index.html';
+}
+
+async function fromHash() {
+  const m = location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);
+  if (!m) return false;
+  try {
+    const o = await inflate(b64urlBytes(m[1]));
+    showRoute({
+      name: o.n || 'Route', color: o.c || '#FC4C02', shape: o.s || 'LOOP',
+      coords: decodeLine(o.p), ele: o.e ? decodeInts(o.e) : null, turns: o.t || [], petals: o.k || [],
+    });
+    return true;
+  } catch (e) {
+    console.log(e);
+    $('empty').hidden = false;
+    $('empty').innerHTML = '<h1>That link didn’t open</h1><p>It may have been cut short when it was copied. Ask for the link again.</p>';
+    return true;
+  }
+}
+
+if (!(await fromHash())) {
+  // No shared route: the planner takes over when it's there, else a short note.
+  try { await import('./planner.js'); } catch (e) { $('empty').hidden = false; }
+}
+window.addEventListener('hashchange', () => fromHash());
