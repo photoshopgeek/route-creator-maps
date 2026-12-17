@@ -71,9 +71,58 @@ def walkable(tags):
     return cls
 
 
-class Ways(osmium.SimpleHandler):
+TRAIL_NAME = ("trail", "greenway", "nature", "loop")
+
+
+class Parks(osmium.SimpleHandler):
+    """Park and nature-reserve outlines, so a footpath inside one counts as a trail, not a sidewalk.
+
+    Park paths are often mapped highway=footway like a sidewalk (Ryan, 12/17: Eagle Mountain's trail
+    loops came out as streets). Rings are bucketed on a 0.01 degree grid for the point-in-park test."""
+
+    CELL = 0.01
+
     def __init__(self):
         super().__init__()
+        self.rings = []
+        self.grid = defaultdict(list)
+
+    def area(self, a):
+        t = a.tags
+        if t.get("leisure") not in ("park", "nature_reserve") and \
+                t.get("boundary") not in ("protected_area", "national_park"):
+            return
+        try:
+            for outer in a.outer_rings():
+                ring = [(n.lat, n.lon) for n in outer]
+                if len(ring) < 4:
+                    continue
+                k = len(self.rings)
+                self.rings.append(ring)
+                lats = [p[0] for p in ring]
+                lons = [p[1] for p in ring]
+                for i in range(int(min(lats) // self.CELL), int(max(lats) // self.CELL) + 1):
+                    for j in range(int(min(lons) // self.CELL), int(max(lons) // self.CELL) + 1):
+                        self.grid[(i, j)].append(k)
+        except osmium.InvalidLocationError:
+            return
+
+    def contains(self, lat, lon):
+        for k in self.grid.get((int(lat // self.CELL), int(lon // self.CELL)), ()):
+            ring, inside = self.rings[k], False
+            for (y1, x1), (y2, x2) in zip(ring, ring[1:]):
+                if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+                    inside = not inside
+            if inside:
+                return True
+        return False
+
+
+class Ways(osmium.SimpleHandler):
+    def __init__(self, parks=None):
+        super().__init__()
+        self.parks = parks
+        self.park_paths = 0
         self.ways = []  # (node ids, coords, class, flags, name)
         self.use = defaultdict(int)
         self.pois = []  # (lat, lon, "w" water | "t" restroom)
@@ -96,6 +145,16 @@ class Ways(osmium.SimpleHandler):
             return
         if len(ids) < 2:
             return
+        # A footway that isn't a sidewalk or crossing, inside a park, unpaved or named like a trail, is a
+        # trail: it joins the path class so Trails routing and the map's path colouring treat it as one.
+        if cls == "footway" and w.tags.get("highway") == "footway" and \
+                w.tags.get("footway") not in ("sidewalk", "crossing", "access_aisle"):
+            mid = pts[len(pts) // 2]
+            name_l = (w.tags.get("name") or "").lower()
+            if w.tags.get("surface") in UNPAVED or any(k in name_l for k in TRAIL_NAME) or \
+                    (self.parks is not None and self.parks.contains(mid[0], mid[1])):
+                cls = "path"
+                self.park_paths += 1
         flags = 0
         if w.tags.get("sidewalk", "no") not in ("no", "none", "separate") or \
                 w.tags.get("sidewalk:both") == "yes" or w.tags.get("sidewalk:left") == "yes" or \
@@ -128,8 +187,11 @@ def dist(a, b):
 
 
 def main(src, dst, min_component=200):
-    h = Ways()
+    parks = Parks()
+    parks.apply_file(src, locations=True)
+    h = Ways(parks)
     h.apply_file(src, locations=True)
+    print(f"parks {len(parks.rings)}, footways counted as trails {h.park_paths}")
     node_index, node_pts = {}, []
     edges = []  # from, to, length, class, flags, name, geometry
     names, name_index = [], {}
