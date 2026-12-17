@@ -111,3 +111,29 @@ jobs:
           EOF
           cat areas.json
           gh release upload areas -R "$MAPS_REPO" "$id.zip" areas.json --clobber
+
+      - name: Add it to the web planner
+        env:
+          NAME: ${{ inputs.name }}
+          REGION: ${{ inputs.region }}
+        run: |
+          # The web version (docs/, GitHub Pages) plans on the phone from the same graph and hills, gzipped.
+          id=${{ steps.area.outputs.id }}
+          mkdir -p docs/data
+          gzip -9 -c out/area.graph > docs/data/$id.graph.gz
+          gzip -9 -c out/area.elev > docs/data/$id.elev.gz
+          python3 - "$id" "$NAME" "$REGION" <<EOF
+          import json, sys, datetime, os
+          id, name, region = sys.argv[1:4]
+          p = "docs/data/areas.json"
+          a = [x for x in (json.load(open(p)) if os.path.exists(p) else []) if x["id"] != id]
+          a.append(dict(id=id, name=name, west=${{ steps.area.outputs.w }}, south=${{ steps.area.outputs.s }},
+                        east=${{ steps.area.outputs.e }}, north=${{ steps.area.outputs.n }}, region=region,
+                        built=datetime.date.today().isoformat()))
+          json.dump(sorted(a, key=lambda x: x["name"]), open(p, "w"), indent=1)
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data
+          git commit -qm "Web planner: $NAME"
+          for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done

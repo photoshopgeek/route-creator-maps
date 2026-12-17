@@ -16,13 +16,14 @@
 </head>
 <body>
 <header>
-  <img src="icons/icon-192.png" alt="" class="logo">
-  <span class="brand">Waymark</span>
+  <a href="./" class="home" aria-label="Waymark: plan a run"><img src="icons/icon-192.png" alt="" class="logo">
+  <span class="brand">Waymark</span></a>
   <span class="spacer"></span>
   <button id="sat" class="chip" aria-pressed="false">Satellite</button>
 </header>
 <div id="map"></div>
 <section id="panel">
+  <div id="planner" hidden></div>
   <div id="viewer" hidden>
     <h1 id="name">Route</h1>
     <div class="stats">
@@ -38,13 +39,12 @@
       <button id="fit">Garmin FIT</button>
       <button id="turnsBtn">Turns</button>
     </div>
-    <p class="hint">GPX opens in Samsung Health, Strava, Apple Watch apps such as WorkOutDoors, and most watches. FIT is a Garmin course with turn prompts: open it with Garmin Connect.</p>
+    <p class="hint"><span id="planOwn"><a href="./">Plan your own run</a> · </span>GPX opens in Samsung Health, Strava, Apple Watch apps such as WorkOutDoors, and most watches. FIT is a Garmin course with turn prompts: open it with Garmin Connect.</p>
     <ol id="turns" hidden></ol>
   </div>
-  <div id="planner" hidden></div>
   <div id="empty" hidden>
     <h1>Waymark</h1>
-    <p>Running routes, made in the Waymark app and shared as a link. Open a route link to see it here.</p>
+    <p>Running routes, made in the Waymark app and shared as a link. Open a route link to see it here, or <a href="./">plan a run</a>.</p>
   </div>
 </section>
 <iframe id="flyover" title="3D flyover" hidden></iframe>

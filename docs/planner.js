@@ -1,0 +1,286 @@
+// Waymark's planner for the web (Ryan, 12/17: "B", the iPhone version): the app's own route engine, compiled to
+// JavaScript, plans loops, out-and-backs and cloverleafs right on the phone from the same map data as the app.
+import * as maplibregl from './flyover/maplibre-gl.mjs';
+import { map, showRoute, dist } from './app.js';
+
+const $ = id => document.getElementById(id);
+const MILE = 1609.344;
+const COLOR = '#FC4C02';
+const SHAPE_NAME = { LOOP: 'loop', OUT_AND_BACK: 'out & back', CLOVERLEAF: 'cloverleaf' };
+const WAY_NAME = ['trail', 'path', 'quiet road', 'busy road'];
+const WAY_COLOR = ['#2E7D32', '#0072B2', '#9E9E9E', '#D55E00'];
+const HEADINGS = [['Any way', -1], ['North', 0], ['Northeast', 45], ['East', 90], ['Southeast', 135], ['South', 180],
+  ['Southwest', 225], ['West', 270], ['Northwest', 315]];
+
+// ---------- Settings, kept on this phone ----------
+
+const saved = JSON.parse(localStorage.getItem('waymark.plan') || '{}');
+const s = Object.assign({ miles: 5, shape: 'LOOP', loops: 3, surfaces: 2 | 4, heading: -1, hills: 'ANY', lit: false,
+  busyOk: false, start: null }, saved);
+const keep = () => localStorage.setItem('waymark.plan', JSON.stringify(s));
+
+const seg = (id, values, cur) => `<div class="seg" id="${id}">${values.map(([label, v]) =>
+  `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${label}</button>`).join('')}</div>`;
+
+$('planner').innerHTML = `
+<div id="pForm">
+  <h1>Plan a run</h1>
+  <p id="pWhere" class="hint"></p>
+  <div class="row"><span id="pMilesLabel">Distance</span>
+    <div class="stepper"><button type="button" data-d="-0.5" aria-label="Shorter">−</button>
+      <input id="pMiles" inputmode="decimal" value="${s.miles}" aria-label="Miles"><span>mi</span>
+      <button type="button" data-d="0.5" aria-label="Longer">+</button></div></div>
+  ${seg('pShape', [['Loop', 'LOOP'], ['Out & back', 'OUT_AND_BACK'], ['Cloverleaf', 'CLOVERLEAF']], s.shape)}
+  <div class="row" id="pLoopsRow"><span>Loops</span>${seg('pLoops', [['2', 2], ['3', 3], ['4', 4]], s.loops)}</div>
+  <div class="chips" id="pSurf">
+    <button type="button" data-b="1">Trails</button><button type="button" data-b="2">Sidewalks</button><button type="button" data-b="4">Roads</button>
+  </div>
+  <details id="pMore"><summary>More options</summary>
+    <div class="row"><span>Head</span><select id="pHeading">${HEADINGS.map(([l, v]) =>
+      `<option value="${v}"${v === s.heading ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="row"><span>Hills</span>${seg('pHills', [['Any', 'ANY'], ['Flatter', 'FLAT'], ['Hillier', 'HILLY']], s.hills)}</div>
+    <label class="check"><input type="checkbox" id="pLit"${s.lit ? ' checked' : ''}> Lit streets (after dark)</label>
+    <label class="check"><input type="checkbox" id="pBusy"${s.busyOk ? ' checked' : ''}> Busy roads OK</label>
+  </details>
+  <button type="button" id="pGo" class="main wide">Make routes</button>
+  <p id="pStatus" class="hint" aria-live="polite"></p>
+</div>
+<div id="pResults" hidden>
+  <div class="reshead"><button type="button" id="pBack">‹ Change</button><b id="pResTitle"></b></div>
+  <div id="pOptions" class="options"></div>
+  <div class="actions"><button type="button" id="pShare">Share a link</button><button type="button" id="pRev">Run it the other way</button></div>
+  <p id="pResStatus" class="hint" aria-live="polite"></p>
+</div>`;
+$('planner').hidden = false;
+$('empty').hidden = true;
+$('planOwn').hidden = true;
+
+// ---------- The form ----------
+
+function bindSeg(id, set) {
+  $(id).onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    for (const x of $(id).children) x.setAttribute('aria-pressed', String(x === b));
+    set(b.dataset.v); keep(); refresh();
+  };
+}
+bindSeg('pShape', v => { s.shape = v; });
+bindSeg('pLoops', v => { s.loops = Number(v); });
+bindSeg('pHills', v => { s.hills = v; });
+$('pSurf').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const bit = Number(b.dataset.b);
+  if ((s.surfaces ^ bit) === 0) return; // keep at least one
+  s.surfaces ^= bit; keep(); refresh();
+};
+$('pHeading').onchange = () => { s.heading = Number($('pHeading').value); keep(); };
+$('pLit').onchange = () => { s.lit = $('pLit').checked; keep(); };
+$('pBusy').onchange = () => { s.busyOk = $('pBusy').checked; keep(); };
+$('pMiles').onchange = () => {
+  const v = parseFloat($('pMiles').value);
+  if (v > 0) s.miles = Math.min(30, Math.max(0.5, v));
+  $('pMiles').value = s.miles; keep();
+};
+document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
+  s.miles = Math.min(30, Math.max(0.5, Math.round((s.miles + Number(b.dataset.d)) * 2) / 2));
+  $('pMiles').value = s.miles; keep();
+});
+
+function refresh() {
+  const clover = s.shape === 'CLOVERLEAF';
+  $('pLoopsRow').hidden = !clover;
+  $('pMilesLabel').textContent = clover ? 'Each loop' : 'Distance';
+  for (const b of $('pSurf').children) b.setAttribute('aria-pressed', String((s.surfaces & Number(b.dataset.b)) !== 0));
+  $('pWhere').innerHTML = s.start
+    ? 'Starting at the red pin. Drag it, or tap the map to move it.'
+    : 'Tap the map where you’ll start, or <button type="button" id="pLocate" class="link">use my location</button>.';
+  const loc = $('pLocate');
+  if (loc) loc.onclick = locate;
+}
+
+// ---------- The start ----------
+
+const pin = new maplibregl.Marker({ color: '#AD0C02', draggable: true });
+pin.on('dragend', () => { const p = pin.getLngLat(); setStart([p.lng, p.lat], false); });
+function setStart(c, move = true) {
+  s.start = c; keep();
+  if (move) pin.setLngLat(c).addTo(map);
+  refresh();
+}
+if (s.start) { pin.setLngLat(s.start).addTo(map); map.jumpTo({ center: s.start, zoom: 13 }); }
+map.on('click', e => { if (!$('pForm').hidden) setStart([e.lngLat.lng, e.lngLat.lat]); });
+
+function locate() {
+  if (!navigator.geolocation) { status('This browser can’t share your location. Tap the map instead.'); return; }
+  status('Finding you…');
+  navigator.geolocation.getCurrentPosition(p => {
+    const c = [p.coords.longitude, p.coords.latitude];
+    setStart(c); map.flyTo({ center: c, zoom: 14 }); status('');
+  }, () => status('Couldn’t get your location. Tap the map where you’ll start.'), { enableHighAccuracy: true, timeout: 15000 });
+}
+
+const status = t => { $('pStatus').textContent = t; };
+
+// ---------- The engine, in a worker ----------
+
+const worker = new Worker(new URL('./planner-worker.js', import.meta.url), { type: 'module' });
+let req = 0;
+const waiting = new Map();
+worker.onmessage = ({ data }) => {
+  const w = waiting.get(data.req); if (!w) return;
+  if ('progress' in data) { w.progress?.(data.progress); return; }
+  waiting.delete(data.req);
+  data.error ? w.reject(new Error(data.error)) : w.resolve(data);
+};
+function ask(msg, progress) {
+  return new Promise((resolve, reject) => { const id = ++req; waiting.set(id, { resolve, reject, progress }); worker.postMessage({ ...msg, req: id }); });
+}
+
+let areas = null;
+async function areaFor([lon, lat]) {
+  areas ??= await (await fetch('data/areas.json', { cache: 'no-cache' })).json();
+  const inside = areas.filter(a => lon >= a.west && lon <= a.east && lat >= a.south && lat <= a.north);
+  inside.sort((a, b) => (a.east - a.west) * (a.north - a.south) - (b.east - b.west) * (b.north - b.south));
+  return inside[0] || null;
+}
+
+// ---------- Planning ----------
+
+let routes = [], chosen = 0, lastArgs = null;
+
+$('pGo').onclick = async () => {
+  if (!s.start) { status('First tap the map where you’ll start.'); return; }
+  const area = await areaFor(s.start).catch(() => null);
+  if (!area) {
+    status(`Waymark has maps for ${areas ? areas.map(a => a.name).join(' and ') : 'a few areas'} so far. That start is outside them.`);
+    return;
+  }
+  $('pGo').disabled = true;
+  try {
+    status(`Getting the map for ${area.name}…`);
+    const v = encodeURIComponent(area.built || '');
+    await ask({ type: 'load', area: { id: area.id, graph: `data/${area.id}.graph.gz?v=${v}`, elev: `data/${area.id}.elev.gz?v=${v}` } },
+      p => status(`Downloading the map for ${area.name}: ${Math.round(p * 100)}% (only the first time)`));
+    status('Planning routes…');
+    const clover = s.shape === 'CLOVERLEAF';
+    lastArgs = { lat: s.start[1], lon: s.start[0], miles: s.miles, shape: s.shape, surfaces: s.surfaces,
+      count: clover ? 1 : 3, heading: s.heading, lit: s.lit, busyOk: s.busyOk, hills: s.hills, loops: clover ? s.loops : 1 };
+    const r = await ask({ type: 'plan', args: lastArgs });
+    if (!r.routes.length) { status('No route came out of that start. Try moving the pin onto a street or trail, or another distance.'); return; }
+    status('');
+    routes = r.routes; chosen = 0;
+    showResults();
+  } catch (e) {
+    console.log(e);
+    status(`Something went wrong: ${e.message}`);
+  } finally { $('pGo').disabled = false; }
+};
+
+$('pBack').onclick = () => {
+  $('pResults').hidden = true; $('pForm').hidden = false; $('viewer').hidden = true;
+  for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id);
+  pin.addTo(map); refresh();
+};
+
+function name(r) {
+  const mi = (r.meters / MILE).toFixed(1);
+  return r.shape === 'CLOVERLEAF' || r.petals.length ? `${mi} mi cloverleaf` : `${mi} mi ${SHAPE_NAME[r.shape] || 'route'}`;
+}
+
+function waysBar(r) {
+  const total = r.ways.reduce((a, b) => a + b, 0) || 1;
+  return `<span class="bar">${r.ways.map((m, i) => m > 0 ? `<i style="width:${(100 * m / total).toFixed(1)}%;background:${WAY_COLOR[i]}" title="${WAY_NAME[i]}"></i>` : '').join('')}</span>` +
+    `<small>${r.ways.map((m, i) => m >= 160 ? `${(m / MILE).toFixed(1)} ${WAY_NAME[i]}` : '').filter(Boolean).join(' · ')}</small>`;
+}
+
+function showResults() {
+  $('pForm').hidden = true; $('pResults').hidden = false;
+  pin.remove();
+  const clover = routes.length === 1 && routes[0].petals.length > 0;
+  $('pResTitle').textContent = clover ? 'Your cloverleaf' : `${routes.length} route${routes.length > 1 ? 's' : ''} to pick from`;
+  $('pOptions').innerHTML = clover ? '' : routes.map((r, i) =>
+    `<button type="button" class="option" data-i="${i}" aria-pressed="${i === chosen}"><b>Option ${i + 1} · ${(r.meters / MILE).toFixed(2)} mi</b>${waysBar(r)}</button>`).join('');
+  $('pOptions').onclick = e => { const b = e.target.closest('.option'); if (b) { chosen = Number(b.dataset.i); showResults(); } };
+  const r = routes[chosen];
+  showRoute({ name: name(r), color: COLOR, shape: r.shape, coords: r.coords, ele: r.ele, turns: r.turns, petals: r.petals });
+  if (clover) addNewLoopButtons();
+}
+
+function addNewLoopButtons() {
+  [...$('petals').children].forEach((chip, k) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mini'; b.textContent = 'New loop';
+    b.onclick = async () => {
+      $('pResStatus').textContent = `Drawing a new loop ${k + 1}…`;
+      try {
+        const r = await ask({ type: 'redraw', index: chosen, k, hills: s.hills });
+        routes = r.routes; $('pResStatus').textContent = ''; showResults();
+      } catch (e) { $('pResStatus').textContent = `Couldn’t redraw it: ${e.message}`; }
+    };
+    chip.appendChild(b);
+  });
+}
+
+$('pRev').onclick = async () => {
+  const r = await ask({ type: 'reverse', index: chosen });
+  routes = r.routes; showResults();
+};
+
+// ---------- Sharing, in the same link format as the app ----------
+
+function num(out, v) {
+  v = v < 0 ? ~(v << 1) : v << 1;
+  while (v >= 0x20) { out.push(String.fromCharCode((0x20 | (v & 0x1f)) + 63)); v >>= 5; }
+  out.push(String.fromCharCode(v + 63));
+}
+function simplify(coords, tol, must) {
+  const n = coords.length, keepPt = new Array(n).fill(false);
+  for (const i of must) keepPt[i] = true;
+  const anchors = [...must].sort((a, b) => a - b);
+  const c = Math.cos(coords[0][1] * Math.PI / 180);
+  const x = i => coords[i][0] * 111320 * c, y = i => coords[i][1] * 110540;
+  const stack = [];
+  for (let k = 0; k + 1 < anchors.length; k++) stack.push([anchors[k], anchors[k + 1]]);
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    if (b - a < 2) continue;
+    let worst = -1, far = tol;
+    const dx = x(b) - x(a), dy = y(b) - y(a), len = Math.hypot(dx, dy);
+    for (let i = a + 1; i < b; i++) {
+      const d = len < 0.01 ? dist(coords[a], coords[i]) : Math.abs(dx * (y(a) - y(i)) - (x(a) - x(i)) * dy) / len;
+      if (d > far) { far = d; worst = i; }
+    }
+    if (worst >= 0) { keepPt[worst] = true; stack.push([a, worst], [worst, b]); }
+  }
+  return [...Array(n).keys()].filter(i => keepPt[i]);
+}
+async function shareLink(r, title) {
+  const n = r.coords.length;
+  const must = new Set([0, n - 1, ...r.turns.map(t => Math.min(Math.max(t[0], 0), n - 1)), ...r.petals]);
+  const kept = simplify(r.coords, 3, must);
+  const at = new Map(kept.map((i, j) => [i, j]));
+  const p = []; let pLat = 0, pLon = 0;
+  for (const i of kept) {
+    const a = Math.round(r.coords[i][1] * 1e5), b = Math.round(r.coords[i][0] * 1e5);
+    num(p, a - pLat); num(p, b - pLon); pLat = a; pLon = b;
+  }
+  const o = { v: 1, n: title, c: COLOR, s: r.shape, p: p.join('') };
+  if (r.ele) { const e = []; let prev = 0; for (const i of kept) { const v = Math.round(r.ele[i]); num(e, v - prev); prev = v; } o.e = e.join(''); }
+  o.t = r.turns.filter(t => at.has(Math.min(Math.max(t[0], 0), n - 1))).map(t => [at.get(Math.min(Math.max(t[0], 0), n - 1)), t[1], t[2]]);
+  if (r.petals.length) o.k = r.petals.map(i => at.get(i)).filter(i => i != null);
+  const z = new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  const bytes = new Uint8Array(await new Response(z).arrayBuffer());
+  let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
+  const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${location.origin}${location.pathname}#r=${b64}`;
+}
+$('pShare').onclick = async () => {
+  const r = routes[chosen], title = name(r);
+  const url = await shareLink(r, title);
+  try {
+    if (navigator.share) await navigator.share({ title, text: title, url });
+    else { await navigator.clipboard.writeText(url); $('pResStatus').textContent = 'Link copied.'; }
+  } catch (e) { if (e.name !== 'AbortError') $('pResStatus').textContent = 'Couldn’t share it from this browser.'; }
+};
+
+refresh();

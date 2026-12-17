@@ -207,7 +207,10 @@ async function fromHash() {
 }
 
 if (!(await fromHash())) {
-  // No shared route: the planner takes over when it's there, else a short note.
-  try { await import('./planner.js'); } catch (e) { $('empty').hidden = false; }
+  // No shared route: the planner takes over (not awaited: it imports this module), else a short note.
+  import('./planner.js').catch(e => { console.log(e); $('empty').hidden = false; });
 }
 window.addEventListener('hashchange', () => fromHash());
+
+// Works offline once visited, and installs to the home screen (Share > Add to Home Screen on iPhone).
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.log('sw', e));
