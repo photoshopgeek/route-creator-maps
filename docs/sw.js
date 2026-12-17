@@ -1,6 +1,6 @@
 // Waymark's service worker: the page, the engine and the map data stay on the phone, so planning works with a
 // weak signal and the page opens from the home screen. Map tiles always come from the network.
-const CACHE = 'waymark-v7';
+const CACHE = 'waymark-v8';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'fit.js', 'planner.js', 'planner-worker.js', 'markers.js', 'engine/engine.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'flyover/maplibre-gl.mjs', 'flyover/maplibre-gl-worker.mjs',
   'flyover/maplibre-gl-shared.mjs', 'flyover/maplibre-gl.css'];
