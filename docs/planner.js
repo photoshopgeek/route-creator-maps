@@ -300,7 +300,7 @@ $('pShare').onclick = async () => {
   const r = routes[chosen], title = name(r);
   const url = await shareLink(r, title);
   try {
-    if (navigator.share) await navigator.share({ title, text: title, url });
+    if (navigator.share) await navigator.share({ url });
     else { await navigator.clipboard.writeText(url); $('pResStatus').textContent = 'Link copied.'; }
   } catch (e) { if (e.name !== 'AbortError') $('pResStatus').textContent = 'Couldn’t share it from this browser.'; }
 };
