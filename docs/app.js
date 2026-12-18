@@ -121,14 +121,21 @@ export function dist(a, b) {
 
 // ---------- Colouring the line by hills or by kind of path (as in the app) ----------
 
-// Six grade bands (Ryan, 12/18: "a finer gradient for hills"), green flat through yellow and orange to dark red.
-const GRADE_COLORS = ['#1B9E4B', '#8BC34A', '#F2C200', '#F28C00', '#E53935', '#8B0000'];
-const GRADE_STEPS = [2, 4, 6, 8, 10];
-const gradeBand = a => { let k = 0; while (k < GRADE_STEPS.length && a >= GRADE_STEPS[k]) k++; return k; };
+// Grade colour in 0.5% steps (Ryan, 12/18: "even finer, every .5"), green flat through yellow and orange to dark red at 13%+.
+const GRADE_STOPS = [[0, '#1B9E4B'], [3, '#8BC34A'], [5, '#F2C200'], [7, '#F28C00'], [10, '#E53935'], [13, '#8B0000']];
+const GRADE_MAX = 13;
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const gradeColor = a => {
+  const q = Math.min(GRADE_MAX, Math.round(a * 2) / 2);
+  let k = 1; while (k < GRADE_STOPS.length - 1 && q > GRADE_STOPS[k][0]) k++;
+  const [g0, c0] = GRADE_STOPS[k - 1], [g1, c1] = GRADE_STOPS[k];
+  const t = Math.max(0, Math.min(1, (q - g0) / (g1 - g0))), a0 = hexRgb(c0), a1 = hexRgb(c1);
+  return '#' + a0.map((v, i) => Math.round(v + (a1[i] - v) * t).toString(16).padStart(2, '0')).join('');
+};
+const GRADE_BAR = 'linear-gradient(90deg,' + GRADE_STOPS.map(([g, c]) => `${c} ${(g / GRADE_MAX * 100).toFixed(1)}%`).join(',') + ')';
 const WAY_COLORS = ['#009E73', '#0072B2', '#9E9E9E', '#D55E00'];
 const KEYS = {
-  HILLS: ['Grade', [['0–2%', GRADE_COLORS[0]], ['2–4%', GRADE_COLORS[1]], ['4–6%', GRADE_COLORS[2]], ['6–8%', GRADE_COLORS[3]],
-    ['8–10%', GRADE_COLORS[4]], ['10%+', GRADE_COLORS[5]]]],
+  HILLS: ['Grade', 'bar'],
   WAY: ['Path', [['Trail', WAY_COLORS[0]], ['Sidewalk', WAY_COLORS[1]], ['Quiet road', WAY_COLORS[2]], ['Busy road', WAY_COLORS[3]]]],
 };
 let colorBy = localStorage.getItem('waymark.colorBy') || 'ROUTE';
@@ -155,7 +162,7 @@ function segColors(route) {
   const n = route.coords.length - 1;
   if (colorBy === 'HILLS' && route.ele && route.ele.length === n + 1) {
     const g = grades(route.ele, route.along);
-    return Array.from({ length: n }, (_, i) => { const a = Math.abs((g[i] + g[i + 1]) / 2); return GRADE_COLORS[gradeBand(a)]; });
+    return Array.from({ length: n }, (_, i) => { const a = Math.abs((g[i] + g[i + 1]) / 2); return gradeColor(a); });
   }
   if (colorBy === 'WAY' && route.way && route.way.length >= n) return Array.from({ length: n }, (_, i) => WAY_COLORS[route.way[i]] || WAY_COLORS[2]);
   return null;
@@ -185,7 +192,9 @@ function colorRow(route) {
   const key = KEYS[mode];
   const lg = legendBox;
   lg.hidden = !key;
-  if (key) lg.innerHTML = `<b>${key[0]}</b>` + key[1].map(([t, c]) => `<span><i style="background:${c}"></i>${t}</span>`).join('');
+  if (key) lg.innerHTML = key[1] === 'bar'
+    ? `<b>${key[0]}</b><span class="gbar">0%<i style="background:${GRADE_BAR}"></i>${GRADE_MAX}%+</span>`
+    : `<b>${key[0]}</b>` + key[1].map(([t, c]) => `<span><i style="background:${c}"></i>${t}</span>`).join('');
 }
 
 $('colorBy').onclick = e => {

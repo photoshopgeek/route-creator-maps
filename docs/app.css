@@ -118,6 +118,7 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 #legend[hidden] { display: none; }
 #legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 #legend i { width: 14px; height: 5px; border-radius: 3px; display: inline-block; }
+#legend .gbar i { width: 120px; height: 6px; }
 
 .dotpopup .maplibregl-popup-content { padding: 4px; border-radius: 12px; }
 .dotpopup .maplibregl-popup-tip { display: none; }
