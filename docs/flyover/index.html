@@ -150,6 +150,8 @@ function show(d) {
   }
 }
 
+let camZoom = 15.4;
+
 function frame(now) {
   if (!playing) return;
   const dt = last ? now - last : 16;
@@ -162,7 +164,8 @@ function frame(now) {
   const want = bearingTo(p, ahead);
   const diff = ((want - bearing + 540) % 360) - 180;
   bearing = (bearing + diff * Math.min(1, 0.0025 * dt * speed) + 360) % 360;
-  map.jumpTo({ center: p, bearing, pitch: 64, zoom: 15.4 });
+  // Leave the camera alone while he's pinching, scrolling or tapping + / − (Ryan, 12/18: "allow zoom").
+  if (!map.isMoving()) map.jumpTo({ center: p, bearing, pitch: 64, zoom: camZoom });
   map.getSource('runner')?.setData(runner(p));
   map.setPaintProperty('route-line', 'line-gradient', gradient(progress));
   show(d);
@@ -191,7 +194,7 @@ function play() {
     started = true;
     const p0 = route.coords[0];
     bearing = bearingTo(p0, pointAt(Math.min(route.total, 250)));
-    map.flyTo({ center: p0, zoom: 15.4, pitch: 64, bearing, duration: 2500, essential: true });
+    map.flyTo({ center: p0, zoom: camZoom, pitch: 64, bearing, duration: 2500, essential: true });
     map.once('moveend', () => { if (playing) requestAnimationFrame(frame); });
   } else requestAnimationFrame(frame);
 }
@@ -245,6 +248,9 @@ window.startFlyover = async (data) => {
     maxPitch: 80, attributionControl: false, interactive: true,
   });
   map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
+  // The zoom he picks while it plays stays for the rest of the run.
+  map.on('zoomend', () => { if (playing && started) camZoom = Math.min(18, Math.max(12, map.getZoom())); });
   map.on('style.load', () => {
     addOurLayers();
     if (!started && !playing) {
