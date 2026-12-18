@@ -544,7 +544,7 @@ async function loadArea(area) {
     }
     status(`Getting the streets and trails ${area.name} (about 8 miles each way, only the first time)…`);
     const r = await ask({ type: 'build', id: area.id, lat: area.lat, lon: area.lon }, p => {
-      if (p.step === 'download') status(`Downloading the streets and trails ${area.name}${p.of ? ` (part ${p.part} of ${p.of})` : ''}: ${p.mb.toFixed(1)} MB…`);
+      if (p.step === 'download') status(`Downloading the streets and trails ${area.name}${p.of ? ` (${p.part} of ${p.of} parts)` : ''}: ${p.mb.toFixed(1)} MB…`);
       else if (p.step === 'build') status('Building the map for routes…');
       else if (p.step === 'hills') status(`Adding the hills: ${Math.round(p.share * 100)}%`);
     });

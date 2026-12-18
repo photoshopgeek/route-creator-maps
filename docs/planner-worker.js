@@ -5,18 +5,18 @@ let loaded = null;
 
 // Areas built here from OpenStreetMap (Overpass) and the AWS terrain tiles, kept in their own cache.
 const AREAS = 'waymark-areas';
+// The first two take turns (three parts download at once); the last two are back-ups.
 // overpass.kumi.systems is now private.coffee; maps.mail.ru moved to maps.vk.com (both of those take GET).
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
   'https://maps.vk.com/osm/tools/overpass/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-let lastGood = 0;
 
 // Tries each public Overpass server, twice over; gives up on one that hasn't started answering in 60 s.
-async function overpass(query, report) {
+async function overpass(query, first, report) {
   const why = [];
   for (let round = 0; round < 2; round++) {
     if (round) await new Promise(r => setTimeout(r, 4000));
     for (let k = 0; k < OVERPASS.length; k++) {
-      const at = (lastGood + k) % OVERPASS.length, url = OVERPASS[at];
+      const at = (first + k) % OVERPASS.length, url = OVERPASS[at];
       const host = new URL(url).hostname, stop = new AbortController(), wait = setTimeout(() => stop.abort(), 60000);
       try {
         const res = /^maps\./.test(host)
@@ -32,7 +32,6 @@ async function overpass(query, report) {
         if (!text.trimStart().startsWith('{')) { why.push(`${host} busy`); continue; }
         // Out of time or memory still answers 200, with a "remark" and only part of the data.
         if (/"remark"[^\n]*runtime error/.test(text)) { why.push(`${host} overloaded`); continue; }
-        lastGood = at;
         return text;
       } catch (e) { clearTimeout(wait); why.push(`${host} ${e.name === 'AbortError' ? 'no answer' : 'unreachable'}`); }
     }
@@ -55,13 +54,17 @@ async function tileHeights(url) {
 async function buildArea(m, progress) {
   // Nine small queries, not one big one: public servers turn a city-sized query away (Ryan, 12/18, Oklahoma City).
   const [box, ...queries] = engine.areaQuery(m.lat, m.lon).split('\n');
-  const texts = [];
-  let before = 0;
-  for (const [i, q] of queries.entries()) {
-    const text = await overpass(q, got => progress({ step: 'download', mb: (before + got) / 1e6, part: i + 1, of: queries.length }));
-    before += text.length;
-    texts.push(text);
-  }
+  // Three at a time, each part starting on one of the first two servers.
+  const texts = new Array(queries.length), got = new Array(queries.length).fill(0);
+  let next = 0, done = 0;
+  const show = () => progress({ step: 'download', mb: got.reduce((a, b) => a + b, 0) / 1e6, part: done, of: queries.length });
+  await Promise.all([0, 1, 2].map(async () => {
+    while (next < queries.length) {
+      const i = next++;
+      texts[i] = await overpass(queries[i], i % 2, n => { got[i] = n; show(); });
+      got[i] = texts[i].length; done++; show();
+    }
+  }));
   const text = texts.join('\u0001');
   const [south, west, north, east] = box.split(',').map(Number);
   progress({ step: 'build' });
