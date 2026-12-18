@@ -497,6 +497,14 @@ const status = t => { $('pStatus').textContent = t; };
 // ---------- The engine, in a worker ----------
 
 const worker = new Worker(new URL('./planner-worker.js', import.meta.url), { type: 'module' });
+// If the planner's worker can't start (a broken update, an old browser), say so instead of waiting forever.
+let workerDead = null;
+worker.addEventListener('error', e => {
+  e.preventDefault();
+  workerDead = new Error('the route planner didn’t start. Reload the page, or try again in a minute');
+  for (const w of waiting.values()) w.reject(workerDead);
+  waiting.clear();
+});
 let req = 0;
 const waiting = new Map();
 worker.onmessage = ({ data }) => {
@@ -506,6 +514,7 @@ worker.onmessage = ({ data }) => {
   data.error ? w.reject(new Error(data.error)) : w.resolve(data);
 };
 function ask(msg, progress) {
+  if (workerDead) return Promise.reject(workerDead);
   return new Promise((resolve, reject) => { const id = ++req; waiting.set(id, { resolve, reject, progress }); worker.postMessage({ ...msg, req: id }); });
 }
 
