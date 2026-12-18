@@ -121,34 +121,69 @@ function runsInfo(i) {
     (i.added != null ? ` (${i.added} new${i.skipped ? `, ${i.skipped} without GPS skipped` : ''})` : '')
     : 'Import your runs (a Strava archive zip, or GPX, TCX or FIT files) and routes lean toward the streets you run. They stay in this browser.';
   $('pRunsShow').hidden = $('pRunsClear').hidden = !n;
+  // A "My runs" switch in the header once he has some, so the heatmap is one tap away (Ryan, 12/18).
+  let chip = document.getElementById('runsChip');
+  if (n && !chip) {
+    chip = document.createElement('button');
+    chip.id = 'runsChip'; chip.className = 'chip'; chip.textContent = 'My runs';
+    chip.setAttribute('aria-pressed', String(runsShown));
+    chip.onclick = () => showRuns(!runsShown);
+    document.querySelector('header').insertBefore(chip, document.getElementById('sat'));
+  }
+  if (chip) chip.hidden = !n;
 }
-async function runsPref() { try { runsInfo((await ask({ type: "runs-pref", on: s.mine !== false })).info); } catch (e) { /* the engine will say on the next try */ } }
+async function runsPref() { try { const i = (await ask({ type: "runs-pref", on: s.mine !== false })).info; runsInfo(i); if (runsShown && i.miles) showRuns(true); } catch (e) { /* the engine will say on the next try */ } }
 $('pMine').onchange = () => { s.mine = $('pMine').checked; keep(); runsPref(); };
 $('pRunsAdd').onclick = () => $('pRunsFile').click();
 $('pRunsFile').onchange = async () => {
   const files = [...$('pRunsFile').files]; $('pRunsFile').value = '';
   if (!files.length) return;
   $('pRunsAdd').disabled = true; $('pRunsInfo').textContent = 'Reading your runs…';
-  try { runsInfo((await ask({ type: 'runs-import', files }, t => { $('pRunsInfo').textContent = t; })).info); if (runsShown) showRuns(true); }
+  try { runsInfo((await ask({ type: 'runs-import', files }, t => { $('pRunsInfo').textContent = t; })).info); showRuns(true); }
   catch (e) { $('pRunsInfo').textContent = `Couldn’t read those: ${e.message}`; }
   finally { $('pRunsAdd').disabled = false; }
 };
-let runsShown = false;
+let runsShown = localStorage.getItem('waymark.runsShown') === '1';
+const RUN_LAYERS = ['myruns-glow', 'myruns-halo', 'myruns'];
+// His runs as a bold heatmap (Ryan, 12/18: "more prominent"): wider as you zoom in, hotter where he runs most.
 async function showRuns(on) {
-  runsShown = on; $('pRunsShow').textContent = on ? 'Hide on map' : 'Show on map';
-  if (map.getLayer('myruns')) map.removeLayer('myruns');
+  runsShown = on; localStorage.setItem('waymark.runsShown', on ? '1' : '0');
+  $('pRunsShow').textContent = on ? 'Hide on map' : 'Show on map';
+  const chip = document.getElementById('runsChip'); if (chip) chip.setAttribute('aria-pressed', String(on));
+  for (const id of RUN_LAYERS) if (map.getLayer(id)) map.removeLayer(id);
   if (map.getSource('myruns')) map.removeSource('myruns');
   if (!on) return;
   const { lines } = await ask({ type: 'runs-lines' });
-  if (!lines.length) { $('pRunsInfo').textContent += ' None of them are on the map loaded now: make a route here first.'; return; }
+  for (const id of RUN_LAYERS) if (map.getLayer(id)) map.removeLayer(id);
+  if (map.getSource('myruns')) map.removeSource('myruns');
+  if (!lines.length) { if (!/make a route here/.test($('pRunsInfo').textContent)) $('pRunsInfo').textContent += ' None of them are on the map loaded now: make a route here first.'; return; }
+  // Brightness is relative to his own runs, as on Strava: the busiest 5% of his streets glow white-hot, and the rest
+  // are scaled on a log curve below them so a few favourites (100+ runs) don't wash everything else out to dim red.
+  const ns = lines.map(l => l[0]).sort((a, b) => a - b);
+  const top = Math.max(3, ns[Math.floor(ns.length * 0.95)] || 3);
+  $('pRunsInfo').textContent = $('pRunsInfo').textContent.replace(/ None of them are on the map.*$/, '');
+  const draw = () => {
+  if (!runsShown || map.getSource('myruns')) return;
   map.addSource('myruns', { type: 'geojson', data: { type: 'FeatureCollection', features: lines.map(([n, c]) => {
     const coords = []; for (let i = 0; i < c.length; i += 2) coords.push([c[i], c[i + 1]]);
-    return { type: 'Feature', properties: { n }, geometry: { type: 'LineString', coordinates: coords } };
+    return { type: 'Feature', properties: { n, t: Math.min(1, Math.log(n + 1) / Math.log(top + 1)) }, geometry: { type: 'LineString', coordinates: coords } };
   }) } });
-  map.addLayer({ id: 'myruns', type: 'line', source: 'myruns', layout: { 'line-cap': 'round' }, paint: {
-    'line-color': ['interpolate', ['linear'], ['get', 'n'], 1, '#9fa8ff', 5, '#5c6bc0', 20, '#283593'],
-    'line-width': ['interpolate', ['linear'], ['get', 'n'], 1, 2, 20, 5], 'line-opacity': 0.8 } },
-    map.getLayer('route-casing') ? 'route-casing' : undefined);
+  const before = map.getLayer('route-casing') ? 'route-casing' : undefined;
+  const w = k => ['interpolate', ['linear'], ['zoom'], 11, ['*', k, ['interpolate', ['linear'], ['get', 't'], 0, 1.5, 1, 4]],
+    16, ['*', k, ['interpolate', ['linear'], ['get', 't'], 0, 3.5, 1, 9]]];
+  const lay = { 'line-cap': 'round', 'line-join': 'round' };
+  // Like Strava's heatmap (Ryan, 12/18): a street run once is a dim red thread; the more runs, the hotter and
+  // brighter it glows, through orange and yellow to near white on the streets he runs most.
+  const heat = ['interpolate', ['linear'], ['get', 't'], 0.2, '#b91c1c', 0.45, '#ef4444', 0.65, '#fb923c', 0.85, '#fde047', 1, '#fffbe6'];
+  map.addLayer({ id: 'myruns-glow', type: 'line', source: 'myruns', layout: lay, paint: {
+    'line-color': heat, 'line-width': w(3.5), 'line-blur': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 10],
+    'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.15, 0.6, 0.5, 1, 0.85] } }, before);
+  map.addLayer({ id: 'myruns-halo', type: 'line', source: 'myruns', layout: lay, paint: {
+    'line-color': '#450a0a', 'line-width': ['+', w(1), 1.5], 'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.15, 1, 0.45] } }, before);
+  map.addLayer({ id: 'myruns', type: 'line', source: 'myruns', layout: lay, paint: {
+    'line-color': heat, 'line-width': w(1), 'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.7, 0.5, 0.95] } }, before);
+  };
+  try { draw(); } catch (e) { map.once('load', draw); } // the map's style may still be loading
 }
 $('pRunsShow').onclick = () => showRuns(!runsShown);
 $('pRunsClear').onclick = async () => {
@@ -478,7 +513,10 @@ function waysBar(r) {
     `<small>${r.ways.map((m, i) => m >= 160 ? `${(m / MILE).toFixed(1)} ${WAY_NAME[i]}` : '').filter(Boolean).join(' · ')}</small>`;
 }
 
+let runsDrawnFor = 0;
 function showResults() {
+  // The map's streets are loaded now, so his runs can be drawn on them (once per load).
+  if (runsShown && runsDrawnFor !== lastArgs) { runsDrawnFor = lastArgs; showRuns(true); }
   openSaved = null; $('pResStatus').textContent = ''; $('pRev').hidden = false; $('pSaveRoute').hidden = false; $('pDelRoute').hidden = true;
   $('pForm').hidden = true; $('pResults').hidden = false;
   pin.remove();
