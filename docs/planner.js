@@ -125,7 +125,7 @@ function runsInfo(i) {
   let chip = document.getElementById('runsChip');
   if (n && !chip) {
     chip = document.createElement('button');
-    chip.id = 'runsChip'; chip.className = 'chip'; chip.textContent = 'My runs';
+    chip.id = 'runsChip'; chip.className = 'chip'; chip.textContent = 'Heatmap';
     chip.setAttribute('aria-pressed', String(runsShown));
     chip.onclick = () => showRuns(!runsShown);
     document.querySelector('header').insertBefore(chip, document.getElementById('sat'));
@@ -143,13 +143,14 @@ $('pRunsFile').onchange = async () => {
   catch (e) { $('pRunsInfo').textContent = `Couldn’t read those: ${e.message}`; }
   finally { $('pRunsAdd').disabled = false; }
 };
-let runsShown = localStorage.getItem('waymark.runsShown') === '1';
+let runsShown = localStorage.getItem('waymark.runsShown') !== '0'; // shown unless he turned it off (Ryan, 12/18)
 const RUN_LAYERS = ['myruns-glow', 'myruns-halo', 'myruns'];
 // His runs as a bold heatmap (Ryan, 12/18: "more prominent"): wider as you zoom in, hotter where he runs most.
 async function showRuns(on) {
   runsShown = on; localStorage.setItem('waymark.runsShown', on ? '1' : '0');
   $('pRunsShow').textContent = on ? 'Hide on map' : 'Show on map';
   const chip = document.getElementById('runsChip'); if (chip) chip.setAttribute('aria-pressed', String(on));
+  const box = document.getElementById('layHeat'); if (box) box.checked = on;
   for (const id of RUN_LAYERS) if (map.getLayer(id)) map.removeLayer(id);
   if (map.getSource('myruns')) map.removeSource('myruns');
   if (!on) return;
@@ -186,6 +187,8 @@ async function showRuns(on) {
   try { draw(); } catch (e) { map.once('load', draw); } // the map's style may still be loading
 }
 $('pRunsShow').onclick = () => showRuns(!runsShown);
+$('layHeat').checked = runsShown;
+$('layHeat').onchange = () => showRuns($('layHeat').checked);
 $('pRunsClear').onclick = async () => {
   if (!confirm('Remove your imported runs from this browser?')) return;
   await ask({ type: 'runs-clear' }); showRuns(false); runsInfo({ total: 0 });
