@@ -765,6 +765,15 @@ function simplify(coords, tol, must) {
 async function shareLink(r, title) {
   const n = r.coords.length;
   const must = new Set([0, n - 1, ...r.turns.map(t => Math.min(Math.max(t[0], 0), n - 1)), ...r.petals]);
+  // Keep a point every ~25 m so the hills colours and chart match the planner (Ryan, 12/18).
+  if (r.ele) {
+    const R = 6371000, rad = Math.PI / 180; let run = 0;
+    for (let i = 1; i < n; i++) {
+      const [x0, y0] = r.coords[i - 1], [x1, y1] = r.coords[i];
+      run += R * Math.hypot((x1 - x0) * rad * Math.cos((y0 + y1) / 2 * rad), (y1 - y0) * rad);
+      if (run >= 25) { must.add(i); run = 0; }
+    }
+  }
   const kept = simplify(r.coords, 3, must);
   const at = new Map(kept.map((i, j) => [i, j]));
   const p = []; let pLat = 0, pLon = 0;
@@ -773,7 +782,8 @@ async function shareLink(r, title) {
     num(p, a - pLat); num(p, b - pLon); pLat = a; pLon = b;
   }
   const o = { v: 1, n: title, c: COLOR, s: r.shape, p: p.join('') };
-  if (r.ele) { const e = []; let prev = 0; for (const i of kept) { const v = Math.round(r.ele[i]); num(e, v - prev); prev = v; } o.e = e.join(''); }
+  // Elevation in decimetres (d: 10); older links are whole metres.
+  if (r.ele) { const e = []; let prev = 0; for (const i of kept) { const v = Math.round(r.ele[i] * 10); num(e, v - prev); prev = v; } o.e = e.join(''); o.d = 10; }
   o.t = r.turns.filter(t => at.has(Math.min(Math.max(t[0], 0), n - 1))).map(t => [at.get(Math.min(Math.max(t[0], 0), n - 1)), t[1], t[2]]);
   if (r.petals.length) o.k = r.petals.map(i => at.get(i)).filter(i => i != null);
   const z = new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate-raw'));

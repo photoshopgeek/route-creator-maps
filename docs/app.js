@@ -319,7 +319,7 @@ function openFlyover(route) {
 export async function decodeRoute(b64) {
   const o = await inflate(b64urlBytes(b64));
   return { name: o.n || 'Route', color: o.c || '#FC4C02', shape: o.s || 'LOOP',
-    coords: decodeLine(o.p), ele: o.e ? decodeInts(o.e) : null, turns: o.t || [], petals: o.k || [] };
+    coords: decodeLine(o.p), ele: o.e ? decodeInts(o.e).map(v => v / (o.d || 1)) : null, turns: o.t || [], petals: o.k || [] };
 }
 
 async function fromHash() {
