@@ -8,10 +8,10 @@ const STEPS = [
   { at: '#pMiles', row: true, title: 'How far', text: 'Tap − and + in half miles, or type a distance. Routes come within about half a mile of it.' },
   { at: '#pShape', title: 'What shape', text: 'A loop, an out-and-back, or a cloverleaf: 2 to 4 loops from the same start, with a card for each so one can be redrawn.' },
   { at: '#pSurf', title: 'What to run on', text: 'Tick any mix of trails, sidewalks and roads. Busy roads with no sidewalk are avoided unless you allow them.' },
-  { at: '#pMore', open: true, title: 'More options', text: 'Head a direction, go flatter or hillier, stick to lit streets after dark, or allow busy roads. Some starts offer a favorite street on Hillier, like Elaine from Paradise Cove.' },
+  { at: '#pMore', side: true, title: 'More options', text: 'In the side panel (☰ or More options): head a direction, go flatter or hillier, stick to lit streets after dark, allow busy roads, or import your runs so routes lean toward streets you know. Some starts offer a favorite street on Hillier, like Elaine from Paradise Cove.' },
   { at: '#pGo', title: 'Make routes', text: 'You get three options to compare. Each shows its miles and what it runs on, with the climb and an elevation chart below.' },
   { at: '#pDraw', title: 'Draw your own', text: 'Tap the map to add points; each joins the last along streets and trails. Drag a dot to reshape any route, tap it to delete, and Undo if you change your mind.' },
-  { at: '#pSavedBox', title: 'Saved routes', text: 'Routes you save stay on this phone. Share sends a link: it opens here with the map, GPX and Garmin FIT downloads and a 3D flyover.' },
+  { at: '#pSavedBox', side: true, title: 'Saved routes', text: 'Routes you save stay on this phone. Share sends a link: it opens here with the map, GPX and Garmin FIT downloads and a 3D flyover.' },
   { at: '#sat', title: 'Satellite', text: 'Switch the map to aerial photos to see the trails and terrain.' },
   { at: '#help', title: 'That’s it', text: 'Tap ? anytime to see this tour again. Have a good run!' },
 ];
@@ -46,19 +46,17 @@ function place() {
 function show() {
   document.getElementById('panel')?.classList.remove('folded');
   const step = STEPS[i];
-  const more = document.getElementById('pMore');
-  if (more) more.open = !!step.open;
+  window.waymarkSide?.(!!step.side);
   const target = el(step);
-  if (target && step.at !== '#map' && target.closest('#panel')) target.scrollIntoView({ block: 'center', behavior: 'instant' });
-  requestAnimationFrame(() => requestAnimationFrame(place));
+  if (target && step.at !== '#map' && (target.closest('#panel') || target.closest('#side'))) target.scrollIntoView({ block: 'center', behavior: 'instant' });
+  setTimeout(place, 240);
 }
 
 function close() {
   localStorage.setItem(KEY, '1');
   root?.remove(); root = null;
   removeEventListener('resize', place);
-  const more = document.getElementById('pMore');
-  if (more) more.open = false;
+  window.waymarkSide?.(false);
   document.getElementById('panel')?.scrollTo({ top: 0 });
 }
 

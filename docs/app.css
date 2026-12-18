@@ -123,3 +123,28 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 .dotpopup .maplibregl-popup-tip { display: none; }
 .dotpop button { margin: 0; }
 .mini.on { background: #2F4F4F; color: #fff; }
+
+/* The side panel (Ryan, 12/18): route options and saved routes slide in from the left. */
+#side { position: fixed; top: 0; bottom: 0; left: 0; width: min(360px, 88vw); z-index: 40; background: #fff; overflow-y: auto;
+  padding: calc(10px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 4px 0 18px rgba(0,0,0,.2);
+  transform: translateX(-105%); transition: transform .22s ease; visibility: hidden; }
+#side.open { transform: none; visibility: visible; }
+#scrim { position: fixed; inset: 0; z-index: 39; background: rgba(15,25,27,.35); }
+.sidehead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.sidehead b { font-size: 19px; }
+.sidehead button { background: none; font-size: 18px; padding: 6px 10px; }
+.sidesec { border-top: 1px solid #e3e8e8; padding-top: 8px; margin-top: 8px; }
+.sidesec h2 { font-size: 16px; margin: 4px 0 6px; color: var(--slate); }
+#menu { font-size: 17px; padding: 4px 11px; }
+.optsbtn { display: flex; align-items: center; gap: 10px; width: 100%; margin: 8px 0 12px; background: #f1f4f4; border-radius: 12px;
+  padding: 10px 14px; text-align: left; }
+.optsbtn span { color: var(--slate); }
+.optsbtn small { flex: 1; color: var(--muted); font-weight: 400; font-size: 13px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.optsbtn b { color: var(--muted); font-size: 20px; line-height: 1; }
+
+/* Wide screens (Ryan, 12/18: "way too wide"): the panel is a card in the bottom right and the map fills the rest. */
+@media (min-width: 900px) {
+  #panel { position: absolute; right: 16px; bottom: 16px; width: 420px; max-height: calc(100% - 96px); margin: 0;
+    border-radius: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.22); padding-bottom: 16px; }
+  #map { flex: 1 1 auto; }
+}

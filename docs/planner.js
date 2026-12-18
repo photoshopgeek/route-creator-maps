@@ -19,7 +19,18 @@ const HEADINGS = [['Any way', -1], ['North', 0], ['Northeast', 45], ['East', 90]
 const saved = JSON.parse(localStorage.getItem('waymark.plan') || '{}');
 const s = Object.assign({ miles: 5, shape: 'LOOP', loops: 3, surfaces: 2 | 4, heading: -1, hills: 'ANY', lit: false,
   busyOk: false, start: null }, saved);
-const keep = () => localStorage.setItem('waymark.plan', JSON.stringify(s));
+const keep = () => { localStorage.setItem('waymark.plan', JSON.stringify(s)); optsSum(); };
+// What's set in the side panel's options, on the button that opens it, so nothing set there is out of sight.
+function optsSum() {
+  const el = document.getElementById('pOptsSum');
+  if (!el) return;
+  const on = [];
+  if (s.heading >= 0) on.push(HEADINGS.find(([, v]) => v === s.heading)?.[0]);
+  if (s.hills === 'FLAT') on.push('Flatter'); else if (s.hills === 'HILLY') on.push('Hillier');
+  if (s.lit) on.push('Lit');
+  if (s.busyOk) on.push('Busy roads OK');
+  el.textContent = on.filter(Boolean).join(' · ');
+}
 
 const seg = (id, values, cur) => `<div class="seg" id="${id}">${values.map(([label, v]) =>
   `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${label}</button>`).join('')}</div>`;
@@ -40,7 +51,8 @@ $('planner').innerHTML = `
   <div class="chips checks" id="pSurf" role="group" aria-label="Run on">
     <button type="button" data-b="1">Trails</button><button type="button" data-b="2">Sidewalks</button><button type="button" data-b="4">Roads</button>
   </div>
-  <details id="pMore"><summary>More options</summary>
+  <button type="button" id="pOptsBtn" class="optsbtn"><span>More options</span><small id="pOptsSum"></small><b>›</b></button>
+  <div id="pMore" class="sidesec"><h2>Route options</h2>
     <div class="row"><span>Head</span><select id="pHeading">${HEADINGS.map(([l, v]) =>
       `<option value="${v}"${v === s.heading ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="row"><span>Hills</span>${seg('pHills', [['Any', 'ANY'], ['Flatter', 'FLAT'], ['Hillier', 'HILLY']], s.hills)}</div>
@@ -53,11 +65,11 @@ $('planner').innerHTML = `
       <div class="minirow"><button type="button" class="mini" id="pRunsAdd">Import my runs</button><button type="button" class="mini" id="pRunsShow" hidden>Show on map</button><button type="button" class="mini" id="pRunsClear" hidden>Remove</button></div>
       <input type="file" id="pRunsFile" multiple accept=".zip,.gpx,.tcx,.fit,.gz" hidden>
     </div>
-  </details>
+  </div>
   <button type="button" id="pGo" class="main wide">Make routes</button>
   <button type="button" id="pDraw" class="wide second">✏️ Draw your own</button>
   <p id="pStatus" class="hint" aria-live="polite"></p>
-  <details id="pSavedBox"><summary id="pSavedTitle">Saved routes</summary><div id="pSaved" class="options"></div></details>
+  <div id="pSavedBox" class="sidesec"><h2 id="pSavedTitle">Saved routes</h2><div id="pSaved" class="options"></div></div>
 </div>
 <div id="pResults" hidden>
   <div class="reshead"><button type="button" id="pBack">‹ Change</button><b id="pResTitle"></b></div>
@@ -71,6 +83,11 @@ $('planner').innerHTML = `
   <p id="pResStatus" class="hint" aria-live="polite"></p>
 </div>`;
 $('planner').hidden = false;
+// Options and saved routes live in the side panel (Ryan, 12/18: the bottom panel was too busy).
+$('sideBody').append($('pMore'), $('pSavedBox'));
+$('pOptsBtn').onclick = () => window.waymarkSide?.(true);
+$('menu').hidden = false;
+optsSum();
 $('empty').hidden = true;
 $('planOwn').hidden = true;
 window.waymarkPlanner = true;

@@ -36,6 +36,21 @@ new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
 map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), 'top-right');
 
 let satellite = localStorage.getItem('waymark.sat') === '1';
+// The side panel (Ryan, 12/18): route options and saved routes slide in from the left, so the bottom panel keeps
+// only what every route needs. On a phone it covers the map with a scrim; on a wide screen the map stays usable.
+{
+  const side = $('side'), scrim = $('scrim'), menu = $('menu');
+  const set = open => {
+    side.classList.toggle('open', open);
+    menu.setAttribute('aria-expanded', String(open));
+    scrim.hidden = !open || matchMedia('(min-width: 900px)').matches;
+  };
+  window.waymarkSide = set;
+  menu.onclick = () => set(!side.classList.contains('open'));
+  $('sideClose').onclick = scrim.onclick = () => set(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && side.classList.contains('open')) set(false); });
+}
+
 const satBtn = $('sat');
 function applySat() {
   satBtn.setAttribute('aria-pressed', String(satellite));
