@@ -56,13 +56,13 @@ async function buildArea(m, progress) {
   const [box, ...queries] = engine.areaQuery(m.lat, m.lon).split('\n');
   // Three at a time, each part starting on one of the first two servers.
   const texts = new Array(queries.length), got = new Array(queries.length).fill(0);
-  let next = 0, done = 0;
-  const show = () => progress({ step: 'download', mb: got.reduce((a, b) => a + b, 0) / 1e6, part: done, of: queries.length });
+  let next = 0, partsDone = 0;
+  const show = () => progress({ step: 'download', mb: got.reduce((a, b) => a + b, 0) / 1e6, part: partsDone, of: queries.length });
   await Promise.all([0, 1, 2].map(async () => {
     while (next < queries.length) {
       const i = next++;
       texts[i] = await overpass(queries[i], i % 2, n => { got[i] = n; show(); });
-      got[i] = texts[i].length; done++; show();
+      got[i] = texts[i].length; partsDone++; show();
     }
   }));
   const text = texts.join('\u0001');

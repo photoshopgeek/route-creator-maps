@@ -3,7 +3,7 @@
 // Areas built on the phone from OpenStreetMap live in their own cache, 'waymark-areas', which updates never clear.
 // The map packs (several MB) live in 'waymark-data', also kept across updates (Ryan, 12/18: every page update was
 // downloading them again, so the page was slow to open and to make its first routes).
-const CACHE = 'waymark-v42';
+const CACHE = 'waymark-v43';
 const DATA = 'waymark-data';
 const KEEP = [CACHE, DATA, 'waymark-areas', 'waymark-runs'];
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'fit.js', 'planner.js', 'planner-worker.js', 'markers.js', 'tour.js', 'engine/engine.js',

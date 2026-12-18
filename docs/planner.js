@@ -652,25 +652,28 @@ function drawHandles(r) {
     const el = document.createElement('div');
     el.className = 'handle'; el.title = `Point ${i + 1}`;
     const h = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(w).addTo(map);
-    // A long pull lets go of the dots near it, so the route opens up to the new spot instead of pinching out to one
-    // dot (Ryan, 12/18: "make the pins around reactive"). The dots that will go fade while dragging.
-    h.on('drag', () => { const p = h.getLngLat(); const keep = pull(r.wp, i, [p.lng, p.lat]).keep; handles.forEach((o, k) => o && o.getElement().classList.toggle('letgo', !keep[k])); });
+    // A long pull brings the dots near it along, the nearest the most, so the route flows out to the new spot
+    // through them (Ryan, 12/18: "reposition them", "flow out with the dragged point"). They move live while dragging.
+    h.on('drag', () => { const p = h.getLngLat(); const { at } = pull(r.wp, i, [p.lng, p.lat]); handles.forEach((o, k) => o && k !== i && o.setLngLat(at[k])); });
     h.on('dragend', () => { const p = h.getLngLat(); const { wp } = pull(r.wp, i, [p.lng, p.lat]); edit(wp); });
     el.addEventListener('click', e => { e.stopPropagation(); picked = picked === i ? null : i; editRow(); });
     handles.push(h);
   });
 }
 /**
- * The points after dragging point [i] to [to]. A short move (under 120 m) moves only that dot. A longer one lets go
- * of the dots along the route on either side, within about twice the distance dragged (400 m to 2.5 km), so the
- * route finds its own way out to the new spot and back. A cloverleaf's loop ends (no dot) stay put and stop it.
- * Returns the new list and, per old point, whether it stays.
+ * The points after dragging point [i] to [to]. A short move (under 120 m) moves only that dot. A longer one carries
+ * the dots on either side along with it, within about twice the distance dragged (400 m to 2.5 km) along the route:
+ * the nearest move almost as far, the farthest hardly at all (a smooth falloff). A dot that lands within 60 m of the
+ * one before it is folded in, so the route doesn't knot. A cloverleaf's loop ends (no dot) stay put and stop it.
+ * Returns the new list and, per old point, where it is now.
  */
 function pull(wp, i, to) {
-  const keep = wp.map(() => true);
+  const at = wp.map(w => w.slice());
+  at[i] = to.slice();
   const k = Math.cos(wp[i][1] * Math.PI / 180);
   const m = (a, b) => Math.hypot((a[0] - b[0]) * 111320 * k, (a[1] - b[1]) * 110540);
   const dragged = m(wp[i], to);
+  const dx = to[0] - wp[i][0], dy = to[1] - wp[i][1];
   if (dragged >= 120) {
     const reach = Math.min(2500, Math.max(400, dragged * 2));
     for (const step of [-1, 1]) {
@@ -679,13 +682,18 @@ function pull(wp, i, to) {
         if (!handles[j]) break;
         along += m(wp[j - step], wp[j]);
         if (along >= reach) break;
-        keep[j] = false;
+        const w = 0.5 * (1 + Math.cos(Math.PI * along / reach));
+        at[j] = [wp[j][0] + dx * w, wp[j][1] + dy * w];
       }
     }
   }
   const out = [];
-  wp.forEach((w, j) => { if (j === i) out.push(to.slice()); else if (keep[j]) out.push(w.slice()); });
-  return { wp: out, keep };
+  at.forEach((w, j) => {
+    const moved = w[0] !== wp[j][0] || w[1] !== wp[j][1];
+    if (moved && j !== i && out.length && m(out[out.length - 1], w) < 60) return;
+    out.push(w);
+  });
+  return { wp: out, at };
 }
 
 let dotPopup = null;
