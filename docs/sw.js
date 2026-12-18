@@ -1,7 +1,11 @@
 // Waymark's service worker: the page, the engine and the map data stay on the phone, so planning works with a
 // weak signal and the page opens from the home screen. Map tiles always come from the network.
 // Areas built on the phone from OpenStreetMap live in their own cache, 'waymark-areas', which updates never clear.
-const CACHE = 'waymark-v37';
+// The map packs (several MB) live in 'waymark-data', also kept across updates (Ryan, 12/18: every page update was
+// downloading them again, so the page was slow to open and to make its first routes).
+const CACHE = 'waymark-v38';
+const DATA = 'waymark-data';
+const KEEP = [CACHE, DATA, 'waymark-areas', 'waymark-runs'];
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'fit.js', 'planner.js', 'planner-worker.js', 'markers.js', 'tour.js', 'engine/engine.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'flyover/maplibre-gl.mjs', 'flyover/maplibre-gl-worker.mjs',
   'flyover/maplibre-gl-shared.mjs', 'flyover/maplibre-gl.css'];
@@ -10,7 +14,7 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'waymark-areas' && k !== 'waymark-runs').map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => !KEEP.includes(k)).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
@@ -18,7 +22,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.includes('/data/') && url.pathname.endsWith('.gz')) {
     // Map data is versioned in its URL (?v=built): keep it until a newer one replaces it.
-    e.respondWith(caches.open(CACHE).then(async c => {
+    e.respondWith(caches.open(DATA).then(async c => {
       const hit = await c.match(e.request);
       if (hit) return hit;
       const res = await fetch(e.request);
