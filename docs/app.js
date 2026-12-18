@@ -274,7 +274,13 @@ export function showRoute(route) {
   $('turns').innerHTML = route.turns.filter(t => t[1] !== 7).map(([i, kind, onto]) =>
     `<li>${TURN_SAY[kind]}${onto ? ' onto ' + escapeHtml(onto) : ''} <small>at ${(along[Math.min(i, along.length - 1)] / MILE).toFixed(2)} mi</small></li>`).join('')
     || '<li>No turns to call out.</li>';
-  $('turnsBtn').onclick = () => { $('turns').hidden = !$('turns').hidden; };
+  // The list sits under the buttons, often below the panel's fold: open the panel and bring it into view (Ryan, 12/18).
+  $('turns').hidden = true; $('turnsBtn').textContent = 'Turns';
+  $('turnsBtn').onclick = () => {
+    const t = $('turns'), open = t.hidden;
+    t.hidden = !open; $('turnsBtn').textContent = open ? 'Hide turns' : 'Turns';
+    if (open) { $('panel').classList.remove('folded'); requestAnimationFrame(() => t.scrollIntoView({ behavior: 'smooth', block: 'nearest' })); }
+  };
 
   const safe = route.name.replace(/[^A-Za-z0-9 ._-]/g, '').trim() || 'route';
   $('gpx').onclick = () => save(new Blob([gpx(route.name, coords)], { type: 'application/gpx+xml' }), `${safe}.gpx`);
