@@ -47,6 +47,12 @@ $('planner').innerHTML = `
     <div id="pMustRow" hidden><p class="hint" id="pMustLabel"></p><div class="chips checks" id="pMust"></div></div>
     <label class="check"><input type="checkbox" id="pLit"${s.lit ? ' checked' : ''}> Lit streets (after dark)</label>
     <label class="check"><input type="checkbox" id="pBusy"${s.busyOk ? ' checked' : ''}> Busy roads OK</label>
+    <div id="pRunsBox">
+      <label class="check"><input type="checkbox" id="pMine"${s.mine !== false ? ' checked' : ''}> Prefer streets I’ve run</label>
+      <p class="hint" id="pRunsInfo">Import your runs (a Strava archive zip, or GPX, TCX or FIT files) and routes lean toward the streets you run. They stay in this browser.</p>
+      <div class="minirow"><button type="button" class="mini" id="pRunsAdd">Import my runs</button><button type="button" class="mini" id="pRunsShow" hidden>Show on map</button><button type="button" class="mini" id="pRunsClear" hidden>Remove</button></div>
+      <input type="file" id="pRunsFile" multiple accept=".zip,.gpx,.tcx,.fit,.gz" hidden>
+    </div>
   </details>
   <button type="button" id="pGo" class="main wide">Make routes</button>
   <button type="button" id="pDraw" class="wide second">✏️ Draw your own</button>
@@ -90,6 +96,49 @@ $('pSurf').onclick = e => {
 $('pHeading').onchange = () => { s.heading = Number($('pHeading').value); keep(); };
 $('pLit').onchange = () => { s.lit = $('pLit').checked; keep(); };
 $('pBusy').onchange = () => { s.busyOk = $('pBusy').checked; keep(); };
+
+// ---------- My runs (Ryan, 12/18): his own runs pull the routes toward streets he runs ----------
+function runsInfo(i) {
+  const n = i.total || 0;
+  $('pRunsInfo').textContent = n ? `${n} run${n === 1 ? '' : 's'} imported${i.miles ? `, ${i.miles} mi of streets on this map` : ''}.` +
+    (i.added != null ? ` (${i.added} new${i.skipped ? `, ${i.skipped} without GPS skipped` : ''})` : '')
+    : 'Import your runs (a Strava archive zip, or GPX, TCX or FIT files) and routes lean toward the streets you run. They stay in this browser.';
+  $('pRunsShow').hidden = $('pRunsClear').hidden = !n;
+}
+async function runsPref() { try { runsInfo((await ask({ type: "runs-pref", on: s.mine !== false })).info); } catch (e) { /* the engine will say on the next try */ } }
+$('pMine').onchange = () => { s.mine = $('pMine').checked; keep(); runsPref(); };
+$('pRunsAdd').onclick = () => $('pRunsFile').click();
+$('pRunsFile').onchange = async () => {
+  const files = [...$('pRunsFile').files]; $('pRunsFile').value = '';
+  if (!files.length) return;
+  $('pRunsAdd').disabled = true; $('pRunsInfo').textContent = 'Reading your runs…';
+  try { runsInfo((await ask({ type: 'runs-import', files }, t => { $('pRunsInfo').textContent = t; })).info); if (runsShown) showRuns(true); }
+  catch (e) { $('pRunsInfo').textContent = `Couldn’t read those: ${e.message}`; }
+  finally { $('pRunsAdd').disabled = false; }
+};
+let runsShown = false;
+async function showRuns(on) {
+  runsShown = on; $('pRunsShow').textContent = on ? 'Hide on map' : 'Show on map';
+  if (map.getLayer('myruns')) map.removeLayer('myruns');
+  if (map.getSource('myruns')) map.removeSource('myruns');
+  if (!on) return;
+  const { lines } = await ask({ type: 'runs-lines' });
+  if (!lines.length) { $('pRunsInfo').textContent += ' None of them are on the map loaded now: make a route here first.'; return; }
+  map.addSource('myruns', { type: 'geojson', data: { type: 'FeatureCollection', features: lines.map(([n, c]) => {
+    const coords = []; for (let i = 0; i < c.length; i += 2) coords.push([c[i], c[i + 1]]);
+    return { type: 'Feature', properties: { n }, geometry: { type: 'LineString', coordinates: coords } };
+  }) } });
+  map.addLayer({ id: 'myruns', type: 'line', source: 'myruns', layout: { 'line-cap': 'round' }, paint: {
+    'line-color': ['interpolate', ['linear'], ['get', 'n'], 1, '#9fa8ff', 5, '#5c6bc0', 20, '#283593'],
+    'line-width': ['interpolate', ['linear'], ['get', 'n'], 1, 2, 20, 5], 'line-opacity': 0.8 } },
+    map.getLayer('route-casing') ? 'route-casing' : undefined);
+}
+$('pRunsShow').onclick = () => showRuns(!runsShown);
+$('pRunsClear').onclick = async () => {
+  if (!confirm('Remove your imported runs from this browser?')) return;
+  await ask({ type: 'runs-clear' }); showRuns(false); runsInfo({ total: 0 });
+};
+setTimeout(runsPref); // once the worker below is set up
 $('pMust').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   s.mustRun = s.mustRun === b.dataset.spec ? '' : b.dataset.spec; keep(); showMust();

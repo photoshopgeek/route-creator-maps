@@ -1,7 +1,7 @@
 // Waymark's service worker: the page, the engine and the map data stay on the phone, so planning works with a
 // weak signal and the page opens from the home screen. Map tiles always come from the network.
 // Areas built on the phone from OpenStreetMap live in their own cache, 'waymark-areas', which updates never clear.
-const CACHE = 'waymark-v21';
+const CACHE = 'waymark-v23';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'fit.js', 'planner.js', 'planner-worker.js', 'markers.js', 'tour.js', 'engine/engine.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'flyover/maplibre-gl.mjs', 'flyover/maplibre-gl-worker.mjs',
   'flyover/maplibre-gl-shared.mjs', 'flyover/maplibre-gl.css'];
@@ -10,7 +10,7 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'waymark-areas').map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'waymark-areas' && k !== 'waymark-runs').map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {

@@ -87,10 +87,111 @@ async function bytes(url, report) {
   return new Int8Array(await new Response(plain).arrayBuffer());
 }
 
+// ---------- His runs (Ryan, 12/18): GPX/TCX/FIT files or a Strava archive, kept only in this browser ----------
+
+const RUNS = 'waymark-runs';
+let runsOn = true;
+const runsReady = (async () => {
+  try {
+    const res = await (await caches.open(RUNS)).match('runs.txt');
+    if (res) engine.setRuns(await res.text(), runsOn);
+  } catch (e) { /* no runs yet */ }
+})();
+
+async function gunzipIf(name, buf) {
+  if (!name.toLowerCase().endsWith('.gz')) return buf;
+  const plain = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(plain).arrayBuffer());
+}
+const activity = n => /\.(gpx|tcx|fit)(\.gz)?$/i.test(n);
+
+/** The entries of a zip file, read from its central directory without loading the whole file. */
+async function zipEntries(file) {
+  const tailLen = Math.min(file.size, 66000);
+  const tail = new DataView(await file.slice(file.size - tailLen).arrayBuffer());
+  let eocd = -1;
+  for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('That zip file looks damaged.');
+  const count = tail.getUint16(eocd + 10, true), cdSize = tail.getUint32(eocd + 12, true), cdOff = tail.getUint32(eocd + 16, true);
+  if (cdOff === 0xffffffff) throw new Error('That archive is too big to read here. Unzip it and pick the activities folder’s files instead.');
+  const cd = new DataView(await file.slice(cdOff, cdOff + cdSize).arrayBuffer());
+  const dec = new TextDecoder();
+  const out = [];
+  for (let i = 0, p = 0; i < count && p + 46 <= cd.byteLength; i++) {
+    if (cd.getUint32(p, true) !== 0x02014b50) break;
+    const method = cd.getUint16(p + 10, true), size = cd.getUint32(p + 20, true);
+    const nl = cd.getUint16(p + 28, true), xl = cd.getUint16(p + 30, true), cl = cd.getUint16(p + 32, true);
+    const local = cd.getUint32(p + 42, true);
+    out.push({ name: dec.decode(new Uint8Array(cd.buffer, p + 46, nl)), method, size, local });
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+async function zipRead(file, e) {
+  const h = new DataView(await file.slice(e.local, e.local + 30).arrayBuffer());
+  const start = e.local + 30 + h.getUint16(26, true) + h.getUint16(28, true);
+  const raw = file.slice(start, start + e.size);
+  if (e.method === 0) return new Uint8Array(await raw.arrayBuffer());
+  if (e.method !== 8) return null;
+  return new Uint8Array(await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+}
+
+async function importRuns(files, report) {
+  const lines = [];
+  let seen = 0, skipped = 0;
+  const one = async (name, buf) => {
+    const line = engine.parseRun(name.replace(/\.gz$/i, ''), new Int8Array((await gunzipIf(name, buf)).buffer));
+    if (line) lines.push(line); else skipped++;
+  };
+  for (const f of files) {
+    if (/\.zip$/i.test(f.name)) {
+      const entries = await zipEntries(f);
+      const csv = entries.find(e => /(^|\/)activities\.csv$/i.test(e.name));
+      let keep = null;
+      if (csv) {
+        const text = new TextDecoder().decode(await zipRead(f, csv));
+        keep = new Set(engine.runFiles(text).split('\n').filter(Boolean));
+      }
+      const acts = entries.filter(e => activity(e.name) && (!keep || keep.has(e.name) || keep.has(e.name.replace(/^[^/]*\//, ''))));
+      for (const e of acts) {
+        try { const b = await zipRead(f, e); if (b) await one(e.name, b); } catch (err) { skipped++; }
+        if (++seen % 10 === 0) report(`Reading your runs… ${seen} of ${acts.length}`);
+      }
+    } else if (activity(f.name)) {
+      try { await one(f.name, new Uint8Array(await f.arrayBuffer())); } catch (err) { skipped++; }
+      if (++seen % 10 === 0) report(`Reading your runs… ${seen} of ${files.length}`);
+    }
+  }
+  // Add to what's kept (the same run imported twice counts once).
+  const cache = await caches.open(RUNS);
+  const old = await cache.match('runs.txt');
+  const all = new Set(old ? (await old.text()).split('\n').filter(Boolean) : []);
+  const before = all.size;
+  for (const l of lines) all.add(l);
+  const text = [...all].join('\n');
+  await cache.put('runs.txt', new Response(text));
+  const info = JSON.parse(engine.setRuns(text, runsOn));
+  return { added: all.size - before, total: all.size, skipped, ...info };
+}
+
 onmessage = async ({ data: m }) => {
   const reply = o => postMessage({ req: m.req, ...o });
   try {
-    if (m.type === 'build') {
+    await runsReady;
+    if (m.type === 'runs-import') {
+      reply({ info: await importRuns(m.files, t => postMessage({ req: m.req, progress: t })) });
+    } else if (m.type === 'runs-pref') {
+      runsOn = m.on;
+      const res = await (await caches.open(RUNS)).match('runs.txt');
+      const text = res ? await res.text() : '';
+      reply({ info: { total: text ? text.split('\n').length : 0, ...JSON.parse(engine.setRuns(text, runsOn)) } });
+    } else if (m.type === 'runs-lines') {
+      reply({ lines: JSON.parse(engine.runLines()) });
+    } else if (m.type === 'runs-clear') {
+      await caches.delete(RUNS);
+      engine.setRuns('', runsOn);
+      reply({ ok: true });
+    } else if (m.type === 'build') {
       reply({ area: await buildArea(m, p => postMessage({ req: m.req, progress: p })) });
     } else if (m.type === 'drop') {
       const cache = await caches.open(AREAS);
