@@ -652,11 +652,42 @@ function drawHandles(r) {
     const el = document.createElement('div');
     el.className = 'handle'; el.title = `Point ${i + 1}`;
     const h = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(w).addTo(map);
-    h.on('dragend', () => { const p = h.getLngLat(); const wp = r.wp.map(x => x.slice()); wp[i] = [p.lng, p.lat]; edit(wp); });
+    // A long pull lets go of the dots near it, so the route opens up to the new spot instead of pinching out to one
+    // dot (Ryan, 12/18: "make the pins around reactive"). The dots that will go fade while dragging.
+    h.on('drag', () => { const p = h.getLngLat(); const keep = pull(r.wp, i, [p.lng, p.lat]).keep; handles.forEach((o, k) => o && o.getElement().classList.toggle('letgo', !keep[k])); });
+    h.on('dragend', () => { const p = h.getLngLat(); const { wp } = pull(r.wp, i, [p.lng, p.lat]); edit(wp); });
     el.addEventListener('click', e => { e.stopPropagation(); picked = picked === i ? null : i; editRow(); });
     handles.push(h);
   });
 }
+/**
+ * The points after dragging point [i] to [to]. A short move (under 120 m) moves only that dot. A longer one lets go
+ * of the dots along the route on either side, within about twice the distance dragged (400 m to 2.5 km), so the
+ * route finds its own way out to the new spot and back. A cloverleaf's loop ends (no dot) stay put and stop it.
+ * Returns the new list and, per old point, whether it stays.
+ */
+function pull(wp, i, to) {
+  const keep = wp.map(() => true);
+  const k = Math.cos(wp[i][1] * Math.PI / 180);
+  const m = (a, b) => Math.hypot((a[0] - b[0]) * 111320 * k, (a[1] - b[1]) * 110540);
+  const dragged = m(wp[i], to);
+  if (dragged >= 120) {
+    const reach = Math.min(2500, Math.max(400, dragged * 2));
+    for (const step of [-1, 1]) {
+      let along = 0;
+      for (let j = i + step; j >= 0 && j < wp.length; j += step) {
+        if (!handles[j]) break;
+        along += m(wp[j - step], wp[j]);
+        if (along >= reach) break;
+        keep[j] = false;
+      }
+    }
+  }
+  const out = [];
+  wp.forEach((w, j) => { if (j === i) out.push(to.slice()); else if (keep[j]) out.push(w.slice()); });
+  return { wp: out, keep };
+}
+
 let dotPopup = null;
 function editRow() {
   handles.forEach((h, i) => h && h.getElement().classList.toggle('picked', i === picked));
