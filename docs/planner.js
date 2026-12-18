@@ -696,6 +696,21 @@ function pull(wp, i, to) {
   return { wp: out, at };
 }
 
+/** The point of the line [coords] nearest [w] (both [lon, lat]), if it's within 400 m; else [w]. */
+function onLine(coords, w) {
+  const k = Math.cos(w[1] * Math.PI / 180);
+  let best = w, d = 400;
+  for (let j = 0; j + 1 < coords.length; j++) {
+    const a = coords[j], b = coords[j + 1];
+    const ax = (a[0] - w[0]) * 111320 * k, ay = (a[1] - w[1]) * 110540, bx = (b[0] - w[0]) * 111320 * k, by = (b[1] - w[1]) * 110540;
+    const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+    const t = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0;
+    const e = Math.hypot(ax + t * dx, ay + t * dy);
+    if (e < d) { d = e; best = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]; }
+  }
+  return best;
+}
+
 let dotPopup = null;
 function editRow() {
   handles.forEach((h, i) => h && h.getElement().classList.toggle('picked', i === picked));
@@ -755,6 +770,9 @@ async function edit(wp, shape, maxMeters) {
     undoStack.push({ routes, chosen });
     if (undoStack.length > 30) undoStack.shift();
     routes = res.routes; if (drawing) chosen = 0;
+    // Dots sit on the line the route took, not out in a block where they were dropped.
+    const nr = routes[chosen];
+    if (nr && nr.wp) nr.wp = nr.wp.map(w => onLine(nr.coords, w));
     $('pResStatus').textContent = '';
     showResults();
   } catch (e) { $('pResStatus').textContent = `Couldn’t redraw it: ${e.message}`; }
