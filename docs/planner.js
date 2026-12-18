@@ -653,13 +653,52 @@ function drawHandles(r) {
     el.className = 'handle'; el.title = `Point ${i + 1}`;
     const h = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(w).addTo(map);
     // A long pull brings the dots near it along, the nearest the most, so the route flows out to the new spot
-    // through them (Ryan, 12/18: "reposition them", "flow out with the dragged point"). They move live while dragging.
-    h.on('drag', () => { const p = h.getLngLat(); const { at } = pull(r.wp, i, [p.lng, p.lat]); handles.forEach((o, k) => o && k !== i && o.setLngLat(at[k])); });
-    h.on('dragend', () => { const p = h.getLngLat(); const { wp } = pull(r.wp, i, [p.lng, p.lat]); edit(wp); });
+    // through them (Ryan, 12/18: "reposition them", "flow out with the dragged point"). While dragging, the route
+    // is redrawn live and the dots it brought along settle onto the streets it takes (Ryan: "clip to routes").
+    h.on('dragstart', () => { dragging = true; });
+    h.on('drag', () => {
+      const p = h.getLngLat(), { wp, at } = pull(r.wp, i, [p.lng, p.lat]);
+      handles.forEach((o, k) => o && k !== i && o.setLngLat(at[k]));
+      preview(r, i, wp, at);
+    });
+    h.on('dragend', () => { dragging = false; endPreview(); const p = h.getLngLat(); const { wp } = pull(r.wp, i, [p.lng, p.lat]); edit(wp); });
     el.addEventListener('click', e => { e.stopPropagation(); picked = picked === i ? null : i; editRow(); });
     handles.push(h);
   });
 }
+// ---- The live redraw while a dot is dragged: one reroute at a time, always the latest spot.
+let dragging = false, previewBusy = false, previewNext = null;
+function preview(r, i, wp, at) {
+  previewNext = { wp, at };
+  if (previewBusy) return;
+  const go = previewNext; previewNext = null; previewBusy = true;
+  ask({ type: 'reroute', index: drawing ? -1 : chosen, lat: s.start[1], lon: s.start[0], points: JSON.stringify(go.wp),
+    shape: drawing ? s.drawFinish || 'OPEN' : r.shape, surfaces: s.surfaces, lit: s.lit, busyOk: s.busyOk })
+    .then(res => {
+      const nr = res.routes && res.routes[drawing ? 0 : chosen];
+      if (!dragging || !nr) return;
+      showPreview(nr.coords);
+      // The dots it brought along sit on the line it takes.
+      handles.forEach((o, k) => { if (o && k !== i && (go.at[k][0] !== r.wp[k][0] || go.at[k][1] !== r.wp[k][1])) o.setLngLat(onLine(nr.coords, go.at[k])); });
+    })
+    .catch(() => {})
+    .finally(() => { previewBusy = false; if (dragging && previewNext) preview(r, i, previewNext.wp, previewNext.at); });
+}
+function showPreview(coords) {
+  const data = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } };
+  if (map.getSource('drag-preview')) { map.getSource('drag-preview').setData(data); return; }
+  map.addSource('drag-preview', { type: 'geojson', data });
+  map.addLayer({ id: 'drag-preview', type: 'line', source: 'drag-preview', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': COLOR, 'line-width': 5 } });
+  for (const id of ['route-line', 'route-casing']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', 0.3);
+}
+function endPreview() {
+  previewNext = null;
+  if (map.getLayer('drag-preview')) map.removeLayer('drag-preview');
+  if (map.getSource('drag-preview')) map.removeSource('drag-preview');
+  for (const id of ['route-line', 'route-casing']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', 1);
+}
+
 /**
  * The points after dragging point [i] to [to]. A short move (under 120 m) moves only that dot. A longer one carries
  * the dots on either side along with it, within about twice the distance dragged (400 m to 2.5 km) along the route:
