@@ -624,8 +624,12 @@ function showResults() {
   const clover = routes.length === 1 && routes[0].petals.length > 0;
   $('pDrawBar').hidden = !drawing;
   $('pResTitle').textContent = drawing ? 'Draw your own' : clover ? 'Your cloverleaf' : `${routes.length} route${routes.length > 1 ? 's' : ''} to pick from`;
-  $('pOptions').innerHTML = clover || drawing ? '' : routes.map((r, i) =>
-    `<button type="button" class="option" data-i="${i}" aria-pressed="${i === chosen}"><b>Option ${i + 1} · ${(r.meters / MILE).toFixed(2)} mi</b>${waysBar(r)}</button>`).join('');
+  // A compact row of options (Ryan, 12/18: "Both"), with the picked one's way-type bar under it, so the route's
+  // miles, climb and chart come up without scrolling on a phone.
+  $('pOptions').innerHTML = clover || drawing ? '' : `<div class="optrow">${routes.map((r, i) => {
+    const mi = (r.meters / MILE).toFixed(2);
+    return `<button type="button" class="option" data-i="${i}" aria-pressed="${i === chosen}" title="Option ${i + 1}"><b>${i + 1}</b> · ${mi} mi</button>`;
+  }).join('')}</div>${routes[chosen] && routes.length ? `<div class="optways">${waysBar(routes[chosen])}</div>` : ''}`;
   $('pOptions').onclick = e => { const b = e.target.closest('.option'); if (b) { chosen = Number(b.dataset.i); showResults(); } };
   const r = routes[chosen];
   editRow();
@@ -644,14 +648,19 @@ function showResults() {
   drawHandles(r);
   if (erasing) $('pResStatus').textContent = 'Eraser on: tap a stretch you don’t want. Tap Eraser again when done.';
   else if (clover && editLoop == null) $('pResStatus').textContent = 'Tap a loop card to drag or delete its points.';
-  else if (!drawing && !erasing && !$('pResStatus').textContent) $('pResStatus').textContent = 'Drag a dot to move it, tap it to delete it. Tap the line to add a dot; press and hold anywhere to send the route through that spot.';
+  else if (!drawing && !erasing && !$('pResStatus').textContent) $('pResStatus').textContent = 'Drag a dot to reshape the route. Tap the line to add a dot, or a dot to delete it.';
 }
 
 // ---------- Moving, deleting and adding points (as in the app) ----------
 
-function clearHandles() { handles.forEach(h => h && h.remove()); handles = []; picked = null; if (dotPopup) { dotPopup.remove(); dotPopup = null; } }
+function clearHandles() { handles.forEach(h => h && h.remove()); handles = []; picked = null; if (dotPopup) { dotPopup.remove(); dotPopup = null; } mileMarkers(true); }
+/** Mile markers hide while the edit dots are up, so the two don't pile on each other (Ryan, 12/18: "Both"). */
+function mileMarkers(show) {
+  for (const id of ['miles-dot', 'miles-label']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', show ? 'visible' : 'none');
+}
 function drawHandles(r) {
   clearHandles();
+  if ((r.wp || []).length) mileMarkers(false);
   const [sLon, sLat] = r.coords[0];
   let loop = 0;
   (r.wp || []).forEach((w, i) => {
