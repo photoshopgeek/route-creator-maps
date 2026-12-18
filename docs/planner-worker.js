@@ -91,11 +91,29 @@ async function bytes(url, report) {
 
 const RUNS = 'waymark-runs';
 let runsOn = true;
-const runsReady = (async () => {
+// The group heatmap (Ryan, 12/18): everyone else's shared runs, fetched at most every 6 hours and kept with his own.
+const GROUP = 'https://waymark.ryan-fidelity.workers.dev';
+let groupOn = true, groupId = '', groupText = '';
+async function loadGroup(force) {
+  const cache = await caches.open(RUNS);
+  const old = await cache.match('group.txt');
+  const age = old ? Date.now() - +(old.headers.get('X-Fetched') || 0) : Infinity;
+  if (old && !force && age < 6 * 3600e3) { groupText = await old.text(); return; }
   try {
-    const res = await (await caches.open(RUNS)).match('runs.txt');
-    if (res) engine.setRuns(await res.text(), runsOn);
-  } catch (e) { /* no runs yet */ }
+    const res = await fetch(`${GROUP}/group${groupId ? `?not=${encodeURIComponent(groupId)}` : ''}`);
+    if (!res.ok) throw new Error(res.status);
+    groupText = await res.text();
+    await cache.put('group.txt', new Response(groupText, { headers: { 'X-Fetched': String(Date.now()) } }));
+  } catch (e) { if (old) groupText = await old.text(); } // offline: the last copy
+}
+const own = async () => { const r = await (await caches.open(RUNS)).match('runs.txt'); return r ? await r.text() : ''; };
+/** His runs plus the group's (when on) into the engine; returns the engine's {"runs","miles"}. */
+function feed(text) {
+  const g = groupOn && groupText ? groupText : '';
+  return JSON.parse(engine.setRuns(g ? (text ? text + '\n' + g : g) : text, runsOn));
+}
+const runsReady = (async () => {
+  try { feed(await own()); } catch (e) { /* no runs yet */ }
 })();
 
 async function gunzipIf(name, buf) {
@@ -170,7 +188,7 @@ async function importRuns(files, report) {
   for (const l of lines) all.add(l);
   const text = [...all].join('\n');
   await cache.put('runs.txt', new Response(text));
-  const info = JSON.parse(engine.setRuns(text, runsOn));
+  const info = feed(text);
   return { added: all.size - before, total: all.size, skipped, ...info };
 }
 
@@ -182,14 +200,26 @@ onmessage = async ({ data: m }) => {
       reply({ info: await importRuns(m.files, t => postMessage({ req: m.req, progress: t })) });
     } else if (m.type === 'runs-pref') {
       runsOn = m.on;
-      const res = await (await caches.open(RUNS)).match('runs.txt');
-      const text = res ? await res.text() : '';
-      reply({ info: { total: text ? text.split('\n').length : 0, ...JSON.parse(engine.setRuns(text, runsOn)) } });
+      if (m.group != null) groupOn = m.group;
+      if (m.groupId != null) groupId = m.groupId;
+      if (groupOn) await loadGroup(m.refresh);
+      const text = await own();
+      reply({ info: { total: text ? text.split('\n').length : 0, group: groupOn && groupText ? groupText.split('\n').length : 0, ...feed(text) } });
+    } else if (m.type === 'runs-share') {
+      // Send his runs to the group (or take them back out with remove).
+      const url = `${GROUP}/group/runs`;
+      const res = m.remove
+        ? await fetch(`${url}?id=${encodeURIComponent(m.groupId)}`, { method: 'DELETE' })
+        : await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: m.groupId, lines: (await own()).split('\n').filter(Boolean) }) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || `the group server said ${res.status}`);
+      reply({ result: out });
     } else if (m.type === 'runs-lines') {
       reply({ lines: JSON.parse(engine.runLines()) });
     } else if (m.type === 'runs-clear') {
       await caches.delete(RUNS);
-      engine.setRuns('', runsOn);
+      feed('');
       reply({ ok: true });
     } else if (m.type === 'build') {
       reply({ area: await buildArea(m, p => postMessage({ req: m.req, progress: p })) });

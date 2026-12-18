@@ -64,6 +64,13 @@ $('planner').innerHTML = `
       <p class="hint" id="pRunsInfo">Import your runs (a Strava archive zip, or GPX, TCX or FIT files) and routes lean toward the streets you run. They stay in this browser.</p>
       <div class="minirow"><button type="button" class="mini" id="pRunsAdd">Import my runs</button><button type="button" class="mini" id="pRunsShow" hidden>Show on map</button><button type="button" class="mini" id="pRunsClear" hidden>Remove</button></div>
       <input type="file" id="pRunsFile" multiple accept=".zip,.gpx,.tcx,.fit,.gz" hidden>
+      <div id="pShareAsk" class="askbox" hidden>
+        <b>Share these runs with the group?</b>
+        <p class="hint">They join the group heatmap, so everyone’s routes lean toward streets the group runs. Only the lines go: no names, dates or times, and the first and last quarter mile of every run is cut off.</p>
+        <div class="minirow"><button type="button" class="mini on" id="pShareYes">Share with the group</button><button type="button" class="mini" id="pShareNo">Keep them to myself</button></div>
+      </div>
+      <p class="hint" id="pShared" hidden></p>
+      <label class="check"><input type="checkbox" id="pGroup"${s.group !== false ? ' checked' : ''}> Use the group’s runs too</label>
     </div>
   </div>
   <button type="button" id="pGo" class="main wide">Make routes</button>
@@ -115,31 +122,68 @@ $('pLit').onchange = () => { s.lit = $('pLit').checked; keep(); };
 $('pBusy').onchange = () => { s.busyOk = $('pBusy').checked; keep(); };
 
 // ---------- My runs (Ryan, 12/18): his own runs pull the routes toward streets he runs ----------
+let lastGroup = 0;
 function runsInfo(i) {
   const n = i.total || 0;
+  const any = n || i.group || lastGroup;
   $('pRunsInfo').textContent = n ? `${n} run${n === 1 ? '' : 's'} imported${i.miles ? `, ${i.miles} mi of streets on this map` : ''}.` +
     (i.added != null ? ` (${i.added} new${i.skipped ? `, ${i.skipped} without GPS skipped` : ''})` : '')
-    : 'Import your runs (a Strava archive zip, or GPX, TCX or FIT files) and routes lean toward the streets you run. They stay in this browser.';
+    : 'Import your runs (a Strava archive zip, or GPX, TCX or FIT files) and routes lean toward the streets you run. They stay in this browser unless you share them.';
+  if (i.group) $('pRunsInfo').textContent += ` The group adds ${i.group} run${i.group === 1 ? '' : 's'}.`;
+  if (i.group != null) lastGroup = i.group;
   $('pRunsShow').hidden = $('pRunsClear').hidden = !n;
   // A "My runs" switch in the header once he has some, so the heatmap is one tap away (Ryan, 12/18).
   let chip = document.getElementById('runsChip');
-  if (n && !chip) {
+  if (any && !chip) {
     chip = document.createElement('button');
     chip.id = 'runsChip'; chip.className = 'chip'; chip.textContent = 'Heatmap';
     chip.setAttribute('aria-pressed', String(runsShown));
     chip.onclick = () => showRuns(!runsShown);
     document.querySelector('header').insertBefore(chip, document.getElementById('sat'));
   }
-  if (chip) chip.hidden = !n;
+  if (chip) chip.hidden = !any;
 }
-async function runsPref() { try { const i = (await ask({ type: "runs-pref", on: s.mine !== false })).info; runsInfo(i); if (runsShown && i.miles) showRuns(true); } catch (e) { /* the engine will say on the next try */ } }
+// A random id for his shared runs, kept in this browser, so sharing again replaces them and he can take them out.
+const groupId = localStorage.getItem('waymark.groupId') || (() => {
+  const id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).toLowerCase();
+  localStorage.setItem('waymark.groupId', id); return id;
+})();
+function sharedNote() {
+  const on = localStorage.getItem('waymark.shared') === '1';
+  $('pShared').hidden = !on;
+  if (on) $('pShared').innerHTML = 'Your runs are in the group heatmap. <button type="button" class="link" id="pUnshare">Take mine out</button>';
+  const u = document.getElementById('pUnshare');
+  if (u) u.onclick = async () => {
+    try { await ask({ type: 'runs-share', groupId, remove: true }); localStorage.setItem('waymark.shared', '0'); sharedNote(); }
+    catch (e) { $('pShared').textContent = `Couldn’t reach the group: ${e.message}`; }
+  };
+}
+async function share() {
+  $('pShareAsk').hidden = true;
+  $('pShared').hidden = false; $('pShared').textContent = 'Sharing with the group…';
+  try {
+    const r = (await ask({ type: 'runs-share', groupId })).result;
+    localStorage.setItem('waymark.shared', '1'); sharedNote();
+    $('pShared').insertAdjacentText('afterbegin', `Shared ${r.runs} runs (the group has ${r.people} ${r.people === 1 ? 'person' : 'people'}). `);
+  } catch (e) { $('pShared').textContent = `Couldn’t share: ${e.message}. Try again from Import my runs.`; }
+}
+$('pShareYes').onclick = share;
+$('pShareNo').onclick = () => { $('pShareAsk').hidden = true; };
+$('pGroup').onchange = () => { s.group = $('pGroup').checked; keep(); runsPref(); };
+sharedNote();
+async function runsPref(refresh) { try { const i = (await ask({ type: "runs-pref", on: s.mine !== false, group: s.group !== false, groupId, refresh: !!refresh })).info; runsInfo(i); if (runsShown && i.miles) showRuns(true); } catch (e) { /* the engine will say on the next try */ } }
 $('pMine').onchange = () => { s.mine = $('pMine').checked; keep(); runsPref(); };
 $('pRunsAdd').onclick = () => $('pRunsFile').click();
 $('pRunsFile').onchange = async () => {
   const files = [...$('pRunsFile').files]; $('pRunsFile').value = '';
   if (!files.length) return;
   $('pRunsAdd').disabled = true; $('pRunsInfo').textContent = 'Reading your runs…';
-  try { runsInfo((await ask({ type: 'runs-import', files }, t => { $('pRunsInfo').textContent = t; })).info); showRuns(true); }
+  try {
+    const info = (await ask({ type: 'runs-import', files }, t => { $('pRunsInfo').textContent = t; })).info;
+    runsInfo(info); showRuns(true);
+    // Asked on every import (Ryan, 12/18); a yes before re-sends the lot, so new runs join too.
+    if (info.total) $('pShareAsk').hidden = false;
+  }
   catch (e) { $('pRunsInfo').textContent = `Couldn’t read those: ${e.message}`; }
   finally { $('pRunsAdd').disabled = false; }
 };
