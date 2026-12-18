@@ -121,10 +121,14 @@ export function dist(a, b) {
 
 // ---------- Colouring the line by hills or by kind of path (as in the app) ----------
 
-const GRADE_COLORS = ['#009E73', '#E69F00', '#D55E00'];
+// Six grade bands (Ryan, 12/18: "a finer gradient for hills"), green flat through yellow and orange to dark red.
+const GRADE_COLORS = ['#1B9E4B', '#8BC34A', '#F2C200', '#F28C00', '#E53935', '#8B0000'];
+const GRADE_STEPS = [2, 4, 6, 8, 10];
+const gradeBand = a => { let k = 0; while (k < GRADE_STEPS.length && a >= GRADE_STEPS[k]) k++; return k; };
 const WAY_COLORS = ['#009E73', '#0072B2', '#9E9E9E', '#D55E00'];
 const KEYS = {
-  HILLS: ['Grade', [['Under 3%', GRADE_COLORS[0]], ['3–6%', GRADE_COLORS[1]], ['Over 6%', GRADE_COLORS[2]]]],
+  HILLS: ['Grade', [['0–2%', GRADE_COLORS[0]], ['2–4%', GRADE_COLORS[1]], ['4–6%', GRADE_COLORS[2]], ['6–8%', GRADE_COLORS[3]],
+    ['8–10%', GRADE_COLORS[4]], ['10%+', GRADE_COLORS[5]]]],
   WAY: ['Path', [['Trail', WAY_COLORS[0]], ['Sidewalk', WAY_COLORS[1]], ['Quiet road', WAY_COLORS[2]], ['Busy road', WAY_COLORS[3]]]],
 };
 let colorBy = localStorage.getItem('waymark.colorBy') || 'ROUTE';
@@ -151,7 +155,7 @@ function segColors(route) {
   const n = route.coords.length - 1;
   if (colorBy === 'HILLS' && route.ele && route.ele.length === n + 1) {
     const g = grades(route.ele, route.along);
-    return Array.from({ length: n }, (_, i) => { const a = Math.abs((g[i] + g[i + 1]) / 2); return GRADE_COLORS[a >= 6 ? 2 : a >= 3 ? 1 : 0]; });
+    return Array.from({ length: n }, (_, i) => { const a = Math.abs((g[i] + g[i + 1]) / 2); return GRADE_COLORS[gradeBand(a)]; });
   }
   if (colorBy === 'WAY' && route.way && route.way.length >= n) return Array.from({ length: n }, (_, i) => WAY_COLORS[route.way[i]] || WAY_COLORS[2]);
   return null;
