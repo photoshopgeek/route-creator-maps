@@ -5,25 +5,40 @@ let loaded = null;
 
 // Areas built here from OpenStreetMap (Overpass) and the AWS terrain tiles, kept in their own cache.
 const AREAS = 'waymark-areas';
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 
+// Tries each public Overpass server; gives up on one that hasn't started answering in 40 s.
 async function overpass(query, report) {
-  let last = null;
+  const why = [];
   for (const url of OVERPASS) {
+    const host = new URL(url).hostname, stop = new AbortController(), wait = setTimeout(() => stop.abort(), 40000);
     try {
-      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }) });
-      if (!res.ok) { last = new Error(`the map server said ${res.status}`); continue; }
+      // mail.ru only takes the query in the address.
+      const res = /mail\.ru/.test(host)
+        ? await fetch(`${url}?data=${encodeURIComponent(query)}`, { signal: stop.signal })
+        : await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: stop.signal });
+      clearTimeout(wait);
+      if (!res.ok) { why.push(`${host} ${res.status}`); continue; }
       let got = 0;
       const counted = res.body.pipeThrough(new TransformStream({
         transform(chunk, c) { got += chunk.length; report(got); c.enqueue(chunk); },
       }));
       const text = await new Response(counted).text();
-      if (!text.trimStart().startsWith('{')) { last = new Error('the map server was busy'); continue; }
+      if (!text.trimStart().startsWith('{')) { why.push(`${host} busy`); continue; }
       return text;
-    } catch (e) { last = e; }
+    } catch (e) { clearTimeout(wait); why.push(`${host} ${e.name === 'AbortError' ? 'no answer' : 'unreachable'}`); }
   }
-  throw new Error(`Couldn't get the map data (${last && last.message || 'no answer'}). Try again in a minute.`);
+  const err = new Error(`Couldn't get the map data (${why.join(', ') || 'no answer'}). Try again in a minute.`);
+  err.overpass = true;
+  throw err;
+}
+
+/** The same query over a box [shrink] times as wide, around the same middle. */
+function smaller(box, query, shrink) {
+  const [s, w, n, e] = box.split(',').map(Number), cy = (s + n) / 2, cx = (w + e) / 2, hy = (n - s) * shrink / 2, hx = (e - w) * shrink / 2;
+  const b = [cy - hy, cx - hx, cy + hy, cx + hx].map(v => v.toFixed(3)).join(',');
+  return [b, query.split(box).join(b)];
 }
 
 async function tileHeights(url) {
@@ -39,9 +54,16 @@ async function tileHeights(url) {
 }
 
 async function buildArea(m, progress) {
-  const [box, query] = engine.areaQuery(m.lat, m.lon).split('|');
+  let [box, query] = engine.areaQuery(m.lat, m.lon).split('|');
+  let text;
+  try { text = await overpass(query, got => progress({ step: 'download', mb: got / 1e6 })); }
+  catch (e) {
+    // A big city box can be too much for a busy server: try one half as wide before giving up.
+    if (!e.overpass) throw e;
+    [box, query] = smaller(box, query, 0.5);
+    text = await overpass(query, got => progress({ step: 'download', mb: got / 1e6 }));
+  }
   const [south, west, north, east] = box.split(',').map(Number);
-  const text = await overpass(query, got => progress({ step: 'download', mb: got / 1e6 }));
   progress({ step: 'build' });
   const info = JSON.parse(engine.buildArea(text));
   if (info.nodes < 50) throw new Error('The map server sent back no streets for that spot. Try again in a minute.');
