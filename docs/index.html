@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<a class="skip" href="#panel" id="skip">Skip to the planner</a>
 <header>
   <button id="menu" class="chip" hidden aria-label="Options and saved routes" aria-expanded="false" aria-controls="side">☰</button>
   <a href="./" class="home" aria-label="Waymark: plan a run"><img src="icons/icon-192.png" alt="" class="logo">
@@ -23,7 +24,7 @@
   <button id="sat" class="chip" aria-pressed="false">Satellite</button>
 </header>
 <div id="map"></div>
-<section id="panel">
+<main id="panel" tabindex="-1">
   <button type="button" id="fold" aria-label="Fold the panel down" aria-expanded="true"><span></span></button>
   <div id="planner" hidden></div>
   <div id="viewer" hidden>
@@ -49,7 +50,7 @@
     <h1>Waymark</h1>
     <p>Running routes, made in the Waymark app and shared as a link. Open a route link to see it here, or <a href="./">plan a run</a>.</p>
   </div>
-</section>
+</main>
 <aside id="side" aria-label="Options and saved routes">
   <div class="sidehead"><b>Options</b><button type="button" id="sideClose" aria-label="Close">✕</button></div>
   <div class="sidesec" id="layers"><h2>Map layers</h2>

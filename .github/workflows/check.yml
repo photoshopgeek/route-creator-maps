@@ -1,0 +1,34 @@
+name: Check the web page
+
+# Every push that touches the page runs the smoke test (tests/smoke.cjs): plan a route, drag a dot, open a share
+# link, and make sure a crafted link can't run script. A red X here means the live page is likely broken
+# (Ryan, 12/18: a one-word mistake stopped routes planning for ten minutes).
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "tests/**", ".github/workflows/check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the browser
+        run: |
+          npm init -y >/dev/null
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+      - name: Serve the page
+        run: |
+          cd docs && python3 -m http.server 8766 >/dev/null 2>&1 &
+          sleep 2
+      - name: Smoke test
+        run: node tests/smoke.cjs

@@ -349,6 +349,8 @@ if (!(await fromHash())) {
   import('./planner.js').catch(e => { console.log(e); $('empty').hidden = false; });
 }
 window.addEventListener('hashchange', () => fromHash());
+// The skip link moves focus to the panel without touching the address (a route link lives there).
+$('skip').onclick = e => { e.preventDefault(); $('panel').focus(); };
 
 // Works offline once visited, and installs to the home screen (Share > Add to Home Screen on iPhone).
 if ('serviceWorker' in navigator) {

@@ -1,4 +1,4 @@
-:root { --slate: #2F4F4F; --accent: #FC4C02; --bg: #f6f7f7; --ink: #1b2426; --muted: #5d6b6d; }
+:root { --slate: #2F4F4F; --accent: #FC4C02; --accent-btn: #D63F00; --bg: #f6f7f7; --ink: #1b2426; --muted: #5d6b6d; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
 body { display: flex; flex-direction: column; }
@@ -20,8 +20,9 @@ h1 { font-size: 19px; margin: 0 0 10px; }
 #chart { width: 100%; height: 60px; margin-top: 10px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 button { font: inherit; border: 0; border-radius: 22px; padding: 10px 16px; background: #e8eded; color: var(--ink); font-weight: 600; cursor: pointer; }
-button.main { background: var(--accent); color: #fff; }
-button.chip { background: rgba(255,255,255,.16); color: #fff; padding: 6px 12px; font-size: 14px; }
+/* Buttons use a deeper orange so white text reads (4.6:1); the route line keeps the brand orange. */
+button.main { background: var(--accent-btn); color: #fff; }
+button.chip { background: rgba(255,255,255,.16); color: #fff; padding: 6px 12px; font-size: 14px; min-height: 36px; min-width: 36px; }
 button.chip[aria-pressed="true"] { background: #fff; color: var(--slate); }
 .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
 #turns { margin: 10px 0 0; padding-left: 22px; font-size: 15px; }
@@ -33,7 +34,7 @@ a { color: var(--slate); }
 .home { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
 /* Planner */
 .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
-.row > span:first-child { width: 84px; color: var(--muted); font-size: 15px; }
+.row > span:first-child, .row > label:first-child { width: 84px; color: var(--muted); font-size: 15px; }
 .stepper { display: flex; align-items: center; gap: 6px; }
 .stepper button { width: 40px; height: 40px; padding: 0; font-size: 20px; }
 .stepper input { width: 64px; font: inherit; font-size: 20px; font-weight: 650; text-align: center; border: 1px solid #d5dbdb; border-radius: 10px; padding: 6px; }
@@ -51,7 +52,7 @@ select { font: inherit; padding: 8px; border-radius: 10px; border: 1px solid #d5
 .check input { width: 20px; height: 20px; accent-color: var(--slate); }
 button.wide { width: 100%; padding: 13px; font-size: 17px; }
 button:disabled { opacity: .55; }
-button.link { background: none; padding: 0; color: var(--slate); text-decoration: underline; font-weight: 600; border-radius: 0; }
+button.link { background: none; padding: 10px 0; margin: -10px 0; color: var(--slate); text-decoration: underline; font-weight: 600; border-radius: 0; }
 button.mini { padding: 3px 10px; margin-left: 8px; font-size: 13px; background: #e8eded; }
 .reshead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .reshead button { padding: 6px 12px; }
@@ -104,7 +105,7 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 /* Edit dots sit above the start-point pins, so a dot near a pin can still be dragged. */
 .maplibregl-marker.handle { z-index: 5; }
 /* The fold handle at the top of the panel; folded, the panel is a strip with its first line showing. */
-#fold { display: block; margin: -8px auto 6px; padding: 6px 24px; background: none; border-radius: 12px; }
+#fold { display: block; margin: -14px auto 0; padding: 14px 40px; background: none; border-radius: 12px; }
 #fold span { display: block; width: 38px; height: 5px; border-radius: 3px; background: #c5cdcd; position: relative; }
 #fold span::after { content: '⌄'; position: absolute; left: 50%; top: -15px; transform: translateX(-50%); color: var(--muted); font-size: 16px; display: none; }
 #panel.folded { max-height: 78px; overflow: hidden; cursor: pointer; }
@@ -163,3 +164,10 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 .people li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid #eef1f1; font-size: 14px; }
 .people li span { color: var(--muted); white-space: nowrap; }
 
+
+/* Bigger map buttons for fingers (the defaults are 29 px). */
+@media (pointer: coarse) { .maplibregl-ctrl-group button { width: 40px; height: 40px; } }
+/* Keyboard users can jump past the start pins to the planner. */
+.skip { position: absolute; left: -9999px; top: 8px; z-index: 50; background: #fff; color: var(--slate); padding: 8px 12px; border-radius: 8px; font-weight: 600; }
+.skip:focus { left: 8px; }
+#panel:focus { outline: none; }

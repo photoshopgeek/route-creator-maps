@@ -53,7 +53,7 @@ $('planner').innerHTML = `
   </div>
   <button type="button" id="pOptsBtn" class="optsbtn"><span>More options</span><small id="pOptsSum"></small><b>›</b></button>
   <div id="pMore" class="sidesec"><h2>Route options</h2>
-    <div class="row"><span>Head</span><select id="pHeading">${HEADINGS.map(([l, v]) =>
+    <div class="row"><label for="pHeading">Head</label><select id="pHeading">${HEADINGS.map(([l, v]) =>
       `<option value="${v}"${v === s.heading ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="row"><span>Hills</span>${seg('pHills', [['Any', 'ANY'], ['Flatter', 'FLAT'], ['Hillier', 'HILLY']], s.hills)}</div>
     <div id="pMustRow" hidden><p class="hint" id="pMustLabel"></p><div class="chips checks" id="pMust"></div></div>
@@ -317,7 +317,8 @@ function refresh() {
   $('pLoopsRow').hidden = !clover;
   $('pMilesLabel').textContent = clover ? 'Each loop' : 'Distance';
   showMust();
-  for (const b of $('pSurf').children) b.setAttribute('aria-checked', String((s.surfaces & Number(b.dataset.b)) !== 0)), b.setAttribute('role', 'checkbox'), b.setAttribute('aria-pressed', String((s.surfaces & Number(b.dataset.b)) !== 0));
+  // Toggle buttons: aria-pressed alone (a role of checkbox doesn't allow it, so screen readers misread them).
+  for (const b of $('pSurf').children) b.setAttribute('aria-pressed', String((s.surfaces & Number(b.dataset.b)) !== 0));
   $('pWhere').innerHTML = s.start
     ? 'Starting at the red pin. Drag it, or tap the map to move it.'
     : 'Tap the map where you’ll start, or <button type="button" id="pLocate" class="link">use my location</button>.';
