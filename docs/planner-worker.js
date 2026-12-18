@@ -233,7 +233,7 @@ onmessage = async ({ data: m }) => {
       const res = m.remove
         ? await fetch(`${url}?id=${encodeURIComponent(m.groupId)}`, { method: 'DELETE' })
         : await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: m.groupId, lines: (await own()).split('\n').filter(Boolean) }) });
+            body: JSON.stringify({ id: m.groupId, name: m.name || '', lines: (await own()).split('\n').filter(Boolean) }) });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.error || `the group server said ${res.status}`);
       reply({ result: out });

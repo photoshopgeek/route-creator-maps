@@ -66,11 +66,13 @@ $('planner').innerHTML = `
       <input type="file" id="pRunsFile" multiple accept=".zip,.gpx,.tcx,.fit,.gz" hidden>
       <div id="pShareAsk" class="askbox" hidden>
         <b>Share these runs with the group?</b>
-        <p class="hint">They join the group heatmap, so everyone’s routes lean toward streets the group runs. Only the lines go: no names, dates or times, and the first and last quarter mile of every run is cut off.</p>
+        <p class="hint">They join the group heatmap, so everyone’s routes lean toward streets the group runs. Only the lines go, plus the first name you type for the group list: no dates or times, and the first and last quarter mile of every run is cut off.</p>
+        <input type="text" id="pShareName" class="nameinput" maxlength="30" placeholder="Your first name (optional)" autocomplete="given-name">
         <div class="minirow"><button type="button" class="mini on" id="pShareYes">Share with the group</button><button type="button" class="mini" id="pShareNo">Keep them to myself</button></div>
       </div>
       <p class="hint" id="pShared" hidden></p>
       <label class="check"><input type="checkbox" id="pGroup"${s.group !== false ? ' checked' : ''}> Use the group’s runs too</label>
+      <details id="pPeople"><summary>Who’s in the group</summary><ul id="pPeopleList" class="people"><li class="hint">Loading…</li></ul></details>
     </div>
   </div>
   <button type="button" id="pGo" class="main wide">Make routes</button>
@@ -148,10 +150,43 @@ const groupId = localStorage.getItem('waymark.groupId') || (() => {
   const id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).toLowerCase();
   localStorage.setItem('waymark.groupId', id); return id;
 })();
+const GROUP_URL = 'https://waymark.ryan-fidelity.workers.dev';
+const groupName = () => localStorage.getItem('waymark.groupName') || '';
+// Who has shared their runs (Ryan, 12/18: "a collapsible list of who has added their runs"), loaded when opened.
+async function loadPeople() {
+  const list = $('pPeopleList');
+  try {
+    const res = await fetch(`${GROUP_URL}/group/people?me=${encodeURIComponent(groupId)}`);
+    if (!res.ok) throw new Error(res.status);
+    const { people } = await res.json();
+    $('pPeople').querySelector('summary').textContent = `Who’s in the group (${people.length})`;
+    list.innerHTML = people.length ? people.map(p => `<li><b>${escapeHtml(p.name)}${p.me ? ' <small>(you)</small>' : ''}</b><span>${p.runs} run${p.runs === 1 ? '' : 's'} · ${p.miles} mi</span></li>`).join('')
+      : '<li class="hint">No one has shared yet.</li>';
+  } catch (e) { list.innerHTML = '<li class="hint">Couldn’t reach the group just now.</li>'; }
+}
+$('pPeople').ontoggle = () => { if ($('pPeople').open) loadPeople(); };
+function escapeHtml(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+$('pShareName').value = groupName();
+
 function sharedNote() {
   const on = localStorage.getItem('waymark.shared') === '1';
   $('pShared').hidden = !on;
-  if (on) $('pShared').innerHTML = 'Your runs are in the group heatmap. <button type="button" class="link" id="pUnshare">Take mine out</button>';
+  if (on) $('pShared').innerHTML = `Your runs are in the group heatmap${groupName() ? ` as <b>${escapeHtml(groupName())}</b>` : ''}. <button type="button" class="link" id="pRename">${groupName() ? 'Change name' : 'Add your name'}</button> · <button type="button" class="link" id="pUnshare">Take mine out</button>`;
+  const rn = document.getElementById('pRename');
+  if (rn) rn.onclick = () => {
+    $('pShared').innerHTML = `<span class="minirow"><input type="text" id="pRenameBox" class="nameinput" maxlength="30" placeholder="Your first name" value="${escapeHtml(groupName())}"><button type="button" class="mini on" id="pRenameSave">Save</button></span>`;
+    $('pRenameBox').focus();
+    $('pRenameSave').onclick = async () => {
+      const name = $('pRenameBox').value.trim();
+      try {
+        const res = await fetch(`${GROUP_URL}/group/name`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: groupId, name }) });
+        const out = await res.json();
+        if (!res.ok) throw new Error(out.error || res.status);
+        localStorage.setItem('waymark.groupName', out.name); sharedNote();
+        if ($('pPeople').open) loadPeople();
+      } catch (e) { $('pShared').textContent = `Couldn’t change it: ${e.message}`; }
+    };
+  };
   const u = document.getElementById('pUnshare');
   if (u) u.onclick = async () => {
     try { await ask({ type: 'runs-share', groupId, remove: true }); localStorage.setItem('waymark.shared', '0'); sharedNote(); }
@@ -162,7 +197,9 @@ async function share() {
   $('pShareAsk').hidden = true;
   $('pShared').hidden = false; $('pShared').textContent = 'Sharing with the group…';
   try {
-    const r = (await ask({ type: 'runs-share', groupId })).result;
+    localStorage.setItem('waymark.groupName', $('pShareName').value.trim());
+    const r = (await ask({ type: 'runs-share', groupId, name: groupName() })).result;
+    if ($('pPeople').open) loadPeople();
     localStorage.setItem('waymark.shared', '1'); sharedNote();
     $('pShared').insertAdjacentText('afterbegin', `Shared ${r.runs} runs (the group has ${r.people} ${r.people === 1 ? 'person' : 'people'}). `);
   } catch (e) { $('pShared').textContent = `Couldn’t share: ${e.message}. Try again from Import my runs.`; }
