@@ -217,16 +217,16 @@ async function showRuns(on) {
   const w = k => ['interpolate', ['linear'], ['zoom'], 11, ['*', k, ['interpolate', ['linear'], ['get', 't'], 0, 1.5, 1, 4]],
     16, ['*', k, ['interpolate', ['linear'], ['get', 't'], 0, 3.5, 1, 9]]];
   const lay = { 'line-cap': 'round', 'line-join': 'round' };
-  // Like Strava's heatmap (Ryan, 12/18): a street run once is a dim red thread; the more runs, the hotter and
-  // brighter it glows, through orange and yellow to near white on the streets he runs most.
-  const heat = ['interpolate', ['linear'], ['get', 't'], 0.2, '#b91c1c', 0.45, '#ef4444', 0.65, '#fb923c', 0.85, '#fde047', 1, '#fffbe6'];
+  // Purple, so it never looks like the route's orange (Ryan, 12/18), bolder where run more, as on Strava: a street
+  // run once is a faint lavender thread; the more runs, the wider, deeper and more vivid it glows.
+  const heat = ['interpolate', ['linear'], ['get', 't'], 0.2, '#a78bfa', 0.5, '#8b5cf6', 0.75, '#7c3aed', 1, '#5b21b6'];
   map.addLayer({ id: 'myruns-glow', type: 'line', source: 'myruns', layout: lay, paint: {
     'line-color': heat, 'line-width': w(3.5), 'line-blur': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 10],
-    'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.15, 0.6, 0.5, 1, 0.85] } }, before);
+    'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.1, 0.6, 0.4, 1, 0.7] } }, before);
   map.addLayer({ id: 'myruns-halo', type: 'line', source: 'myruns', layout: lay, paint: {
-    'line-color': '#450a0a', 'line-width': ['+', w(1), 1.5], 'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.15, 1, 0.45] } }, before);
+    'line-color': '#fff', 'line-width': ['+', w(1), 2], 'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.5, 1, 0.9] } }, before);
   map.addLayer({ id: 'myruns', type: 'line', source: 'myruns', layout: lay, paint: {
-    'line-color': heat, 'line-width': w(1), 'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.7, 0.5, 0.95] } }, before);
+    'line-color': heat, 'line-width': w(1), 'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.85, 0.5, 1] } }, before);
   };
   try { draw(); } catch (e) { map.once('load', draw); } // the map's style may still be loading
 }
