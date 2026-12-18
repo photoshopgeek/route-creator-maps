@@ -214,24 +214,31 @@ async function showRuns(on) {
     return { type: 'Feature', properties: { n, t: Math.min(1, Math.log(n + 1) / Math.log(top + 1)) }, geometry: { type: 'LineString', coordinates: coords } };
   }) } });
   const before = map.getLayer('route-casing') ? 'route-casing' : undefined;
-  const w = k => ['interpolate', ['linear'], ['zoom'], 11, ['*', k, ['interpolate', ['linear'], ['get', 't'], 0, 1.5, 1, 4]],
-    16, ['*', k, ['interpolate', ['linear'], ['get', 't'], 0, 3.5, 1, 9]]];
+  const w = k => ['interpolate', ['linear'], ['zoom'], 11, ['*', k, ['interpolate', ['linear'], ['get', 't'], 0, 1.5, 1, 3.5]],
+    16, ['*', k, ['interpolate', ['linear'], ['get', 't'], 0, 3, 1, 6.5]]];
   const lay = { 'line-cap': 'round', 'line-join': 'round' };
-  // Purple, so it never looks like the route's orange (Ryan, 12/18), bolder where run more, as on Strava: a street
-  // run once is a faint lavender thread; the more runs, the wider, deeper and more vivid it glows.
-  const heat = ['interpolate', ['linear'], ['get', 't'], 0.2, '#a78bfa', 0.5, '#8b5cf6', 0.75, '#7c3aed', 1, '#5b21b6'];
+  // Purple, so it never looks like the route's orange (Ryan, 12/18: "a tad more than the original"): a light
+  // lavender line for a street run once; the more runs, the wider and deeper violet, with a soft glow on favourites.
+  const heat = ['interpolate', ['linear'], ['get', 't'], 0.2, '#b9a7fb', 0.5, '#9d7df7', 0.8, '#7c4ddb', 1, '#6a35c9'];
   map.addLayer({ id: 'myruns-glow', type: 'line', source: 'myruns', layout: lay, paint: {
-    'line-color': heat, 'line-width': w(3.5), 'line-blur': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 10],
-    'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.1, 0.6, 0.4, 1, 0.7] } }, before);
+    'line-color': heat, 'line-width': w(3), 'line-blur': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 10],
+    'line-opacity': ['*', heatAlpha(), ['interpolate', ['linear'], ['get', 't'], 0.5, 0, 1, 0.3]] } }, before);
   map.addLayer({ id: 'myruns-halo', type: 'line', source: 'myruns', layout: lay, paint: {
-    'line-color': '#fff', 'line-width': ['+', w(1), 2], 'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.5, 1, 0.9] } }, before);
+    'line-color': '#fff', 'line-width': ['+', w(1), 1.5], 'line-opacity': ['*', heatAlpha(), 0.5] } }, before);
   map.addLayer({ id: 'myruns', type: 'line', source: 'myruns', layout: lay, paint: {
-    'line-color': heat, 'line-width': w(1), 'line-opacity': ['interpolate', ['linear'], ['get', 't'], 0.2, 0.85, 0.5, 1] } }, before);
+    'line-color': heat, 'line-width': w(1), 'line-opacity': ['*', heatAlpha(), ['interpolate', ['linear'], ['get', 't'], 0.2, 0.85, 1, 1]] } }, before);
   };
   try { draw(); } catch (e) { map.once('load', draw); } // the map's style may still be loading
 }
 $('pRunsShow').onclick = () => showRuns(!runsShown);
 $('layHeat').checked = runsShown;
+// How see-through the heatmap is (Ryan, 12/18: "maybe some transparency"), kept in this browser.
+function heatAlpha() { return +(localStorage.getItem('waymark.heatAlpha') || 0.7); }
+$('layAlpha').value = Math.round(heatAlpha() * 100);
+$('layAlpha').onchange = () => {
+  localStorage.setItem('waymark.heatAlpha', String($('layAlpha').value / 100));
+  if (runsShown && map.getSource('myruns')) showRuns(true);
+};
 $('layHeat').onchange = () => showRuns($('layHeat').checked);
 $('pRunsClear').onclick = async () => {
   if (!confirm('Remove your imported runs from this browser?')) return;

@@ -151,3 +151,5 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 
 .askbox { border: 1px solid var(--accent); border-radius: 12px; padding: 10px 12px; margin: 8px 0; background: #fff8f4; }
 .askbox .hint { margin: 4px 0 8px; }
+.slide { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); padding: 4px 0 8px 30px; }
+.slide input { flex: 1; accent-color: #7c4ddb; }
