@@ -255,7 +255,9 @@ export function showRoute(route) {
     map.addLayer({ id: 'start-dot', type: 'circle', source: 'start', paint: { 'circle-radius': 8, 'circle-color': '#AD0C02',
       'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
     const b = new maplibregl.LngLatBounds(coords[0], coords[0]); coords.forEach(c => b.extend(c));
-    map.fitBounds(b, { padding: 40, duration: 0 });
+    // On a wide screen the panel is a card on the right: keep the route clear of it.
+    const wide = matchMedia('(min-width: 900px)').matches;
+    map.fitBounds(b, { padding: wide ? { top: 40, bottom: 40, left: 40, right: 470 } : 40, duration: 0 });
   };
   if (map.isStyleLoaded()) add(); else map.once('load', add);
 
