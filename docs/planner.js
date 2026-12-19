@@ -87,18 +87,34 @@ $('planner').innerHTML = `
     <div class="row"><span>Finish</span>${seg('pFinish', [['Where I stop', 'OPEN'], ['Back to start', 'LOOP']], s.drawFinish || 'OPEN')}</div>
   </div>
   <div id="pOptions" class="options"></div>
-  <div id="pEditRow" class="minirow"></div>
-  <div class="actions"><button type="button" id="pSaveRoute" class="main">Save route</button><button type="button" id="pShare">Share a link</button><button type="button" id="pRev">Run it the other way</button><button type="button" id="pDelRoute" hidden>Delete</button></div>
-  <p id="pResStatus" class="hint" aria-live="polite"></p>
+  <div class="editbox"><p id="pResStatus" class="hint" aria-live="polite"></p><div id="pEditRow" class="minirow"></div></div>
+  <div class="actions" id="pActions"><button type="button" id="pSaveRoute" class="main">Save route</button><button type="button" id="pShare">Share a link</button><button type="button" id="pDelRoute" hidden>Delete</button>
+    <button type="button" id="pMoreBtn" class="morebtn" aria-expanded="false" aria-controls="pMenuList">More</button>
+    <div class="menulist" id="pMenuList" hidden><button type="button" id="pRev">Run it the other way</button></div></div>
 </div>`;
 $('planner').hidden = false;
 // Options and saved routes live in the side panel (Ryan, 12/18: the bottom panel was too busy).
-$('sideBody').append($('pMore'), $('pSavedBox'));
+// Saved routes first, then map layers, then route options (Ryan, 12/18 cleanup).
+$('side').insertBefore($('pSavedBox'), $('layers'));
+$('sideBody').append($('pMore'));
+// One action row under the stats: Save, Share, then More (reverse, flyover, turns, GPX, FIT).
+{
+  const v = $('viewer'), list = $('pMenuList'), oldRow = v.querySelector(':scope > .actions');
+  v.querySelector('.stats').after($('pActions'));
+  for (const id of ['fly', 'turnsBtn', 'gpx', 'fit']) { $(id).classList.remove('main'); list.append($(id)); }
+  const help = document.createElement('p'); help.className = 'hint menuhint';
+  help.textContent = 'GPX opens in Samsung Health, Strava, Apple Watch apps such as WorkOutDoors, and most watches. FIT is a Garmin course with turn prompts: open it with Garmin Connect.';
+  list.append(help);
+  oldRow.remove(); v.querySelector('#planOwn')?.parentElement?.remove();
+  $('name').hidden = true;
+  const menu = open => { list.hidden = !open; $('pMoreBtn').setAttribute('aria-expanded', String(open)); };
+  $('pMoreBtn').onclick = () => menu(list.hidden);
+  list.addEventListener('click', e => { if (e.target.closest('button')) menu(false); });
+}
 $('pOptsBtn').onclick = () => window.waymarkSide?.(true);
 $('menu').hidden = false;
 optsSum();
 $('empty').hidden = true;
-$('planOwn').hidden = true;
 window.waymarkPlanner = true;
 
 // ---------- The form ----------

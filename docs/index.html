@@ -17,7 +17,7 @@
 <body>
 <a class="skip" href="#panel" id="skip">Skip to the planner</a>
 <header>
-  <button id="menu" class="chip" hidden aria-label="Options and saved routes" aria-expanded="false" aria-controls="side">☰</button>
+  <button id="menu" class="chip" hidden aria-label="Menu: saved routes, map layers, route options" aria-expanded="false" aria-controls="side">☰</button>
   <a href="./" class="home" aria-label="Waymark: plan a run"><img src="icons/icon-192.png" alt="" class="logo">
   <span class="brand">Waymark</span></a>
   <span class="spacer"></span>
@@ -51,12 +51,11 @@
     <p>Running routes, made in the Waymark app and shared as a link. Open a route link to see it here, or <a href="./">plan a run</a>.</p>
   </div>
 </main>
-<aside id="side" aria-label="Options and saved routes">
-  <div class="sidehead"><b>Options</b><button type="button" id="sideClose" aria-label="Close">✕</button></div>
+<aside id="side" aria-label="Menu: saved routes, map layers, route options">
+  <div class="sidehead"><b>Menu</b><button type="button" id="sideClose" aria-label="Close">✕</button></div>
   <div class="sidesec" id="layers"><h2>Map layers</h2>
     <label class="check"><input type="checkbox" id="layHeat" checked> Heatmap of runs</label>
     <label class="slide">Heatmap strength <input type="range" id="layAlpha" min="20" max="100" step="5" value="70"></label>
-    <label class="check"><input type="checkbox" id="laySat"> Satellite</label>
   </div>
   <div id="sideBody"></div>
 </aside>

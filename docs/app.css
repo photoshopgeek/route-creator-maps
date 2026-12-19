@@ -177,3 +177,14 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 .skip { position: absolute; left: -9999px; top: 8px; z-index: 50; background: #fff; color: var(--slate); padding: 8px 12px; border-radius: 8px; font-weight: 600; }
 .skip:focus { left: 8px; }
 #panel:focus { outline: none; }
+/* Results card cleanup (Ryan, 12/18): one action row, More holds the rest. */
+.editbox { margin: 6px 0 2px; }
+.editbox #pResStatus { margin: 0 0 4px; }
+.editbox #pEditRow:empty { display: none; }
+.editbox #pEditRow button.mini { margin: 0 0 2px; }
+#viewer > #pActions { margin: 4px 0 12px; align-items: flex-start; }
+.morebtn::after { content: ' ▾'; font-size: 12px; }
+.morebtn[aria-expanded="true"]::after { content: ' ▴'; }
+.menulist { flex-basis: 100%; }
+.menulist { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid #dde3e3; border-radius: 14px; background: #fff; }
+.menulist .menuhint { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; }

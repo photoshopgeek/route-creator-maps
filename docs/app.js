@@ -54,7 +54,6 @@ let satellite = localStorage.getItem('waymark.sat') === '1';
 const satBtn = $('sat');
 function applySat() {
   satBtn.setAttribute('aria-pressed', String(satellite));
-  $('laySat').checked = satellite;
   if (!map.isStyleLoaded()) return;
   if (satellite && !map.getSource('sat')) {
     map.addSource('sat', { type: 'raster', tiles: [SAT], tileSize: 256, maxzoom: 16, attribution: 'Imagery: USGS' });
@@ -65,7 +64,6 @@ function applySat() {
     map.removeLayer('sat'); map.removeSource('sat');
   }
 }
-$('laySat').onchange = () => { if ($('laySat').checked !== satellite) satBtn.click(); };
 satBtn.onclick = () => { satellite = !satellite; localStorage.setItem('waymark.sat', satellite ? '1' : '0'); applySat(); };
 map.on('load', applySat);
 initMarkers(map).catch(e => console.log('markers', e));
