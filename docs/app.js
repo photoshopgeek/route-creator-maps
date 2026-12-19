@@ -219,8 +219,13 @@ function colorRow(route) {
   const key = KEYS[mode];
   const lg = legendBox;
   lg.hidden = !key;
-  if (key) lg.innerHTML = key[1] === 'bar'
-    ? `<b>${key[0]}</b><span class="gbar">0%<i style="background:${GRADE_BAR}"></i>${GRADE_MAX}%+</span>`
+  // The grade key stands upright under the map buttons (Ryan, 12/18), steep at the top; the others sit bottom left.
+  const vert = key?.[1] === 'bar';
+  lg.classList.toggle('vert', !!vert);
+  const home = vert ? $('fabs') : map.getContainer();
+  if (lg.parentElement !== home) home.appendChild(lg);
+  if (key) lg.innerHTML = vert
+    ? `<b>${key[0]}</b><span>${GRADE_MAX}%+</span><i style="background:${GRADE_BAR.replace(/to right|90deg/, 'to top')}"></i><span>0%</span>`
     : `<b>${key[0]}</b>` + key[1].map(([t, c]) => `<span><i style="background:${c}"></i>${t}</span>`).join('');
 }
 

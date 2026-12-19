@@ -248,3 +248,9 @@ button.mini .ic { width: 16px; height: 16px; }
 .tile[aria-pressed="true"] { color: var(--green); }
 .tile[aria-pressed="true"] .thumb { border-color: var(--green); }
 .searchpill .logo { box-shadow: 0 0 0 1.5px rgba(255,255,255,.4); }
+/* The grade key, upright under the map buttons (Ryan, 12/18). */
+#legend.vert { position: static; flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 4px; width: 44px; max-width: none;
+  padding: 8px 0; border-radius: 22px; font-size: 11px; background: rgba(255,255,255,.95); box-shadow: 0 1px 2px rgba(60,64,67,.3), 0 2px 6px 2px rgba(60,64,67,.15); }
+#legend.vert b { font-size: 10px; font-weight: 600; }
+#legend.vert span { font-weight: 600; }
+#legend.vert i { display: block; width: 8px; height: 120px; border-radius: 4px; }
