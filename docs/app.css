@@ -254,3 +254,4 @@ button.mini .ic { width: 16px; height: 16px; }
 #legend.vert b { font-size: 10px; font-weight: 600; }
 #legend.vert span { font-weight: 600; }
 #legend.vert i { display: block; width: 8px; height: 120px; border-radius: 4px; }
+.petals button.mini.move { padding: 3px 4px; margin-left: 4px; } .petals button.mini.move .ic { width: 18px; height: 18px; }

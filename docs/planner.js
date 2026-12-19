@@ -882,6 +882,22 @@ function addNewLoopButtons() {
       } catch (e) { $('pResStatus').textContent = `Couldn’t redraw it: ${e.message}`; }
     };
     chip.appendChild(b);
+    // Run this loop earlier or later (Ryan, 12/18: reorder the loops). The loops stay the same; only their order changes.
+    const n = $('petals').children.length;
+    for (const [by, ic, label] of [[-1, 'up', 'earlier'], [1, 'down', 'later']]) {
+      if (k + by < 0 || k + by >= n) continue;
+      const m = document.createElement('button');
+      m.type = 'button'; m.className = 'mini move'; m.innerHTML = icon(ic);
+      m.setAttribute('aria-label', `Run loop ${k + 1} ${label}`); m.title = `Run ${label}`;
+      m.onclick = async () => {
+        try {
+          editLoop = null; picked = null;
+          const r = await ask({ type: 'move', index: chosen, k, by });
+          routes = r.routes; $('pResStatus').textContent = `Loop ${k + 1} is now loop ${k + by + 1}.`; showResults();
+        } catch (e) { $('pResStatus').textContent = `Couldn’t move it: ${e.message}`; }
+      };
+      chip.appendChild(m);
+    }
   });
 }
 
