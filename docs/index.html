@@ -13,6 +13,11 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="flyover/maplibre-gl.css">
 <link rel="stylesheet" href="app.css">
+<script>
+/* Light or dark before the first paint (Ryan, 12/19): his pick, else the phone's setting. */
+(() => { const m = localStorage.getItem('waymark.mode') || 'system';
+  document.documentElement.dataset.mode = m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; })();
+</script>
 </head>
 <body>
 <a class="skip" href="#panel" id="skip">Skip to the planner</a>
@@ -85,6 +90,7 @@
   <div class="sidehead"><b>Menu</b><button type="button" id="sideClose" class="iconbtn" aria-label="Close" data-icon="close"></button></div>
   <div id="layers"></div>
   <div id="sideBody"></div>
+  <div class="sidesec"><b>Appearance</b><div class="seg" id="modeSeg"><button type="button" data-v="system">Phone setting</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div></div>
 </aside>
 <div id="scrim" hidden></div>
 <iframe id="flyover" title="3D flyover" hidden></iframe>

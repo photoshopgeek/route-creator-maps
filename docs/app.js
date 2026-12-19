@@ -7,6 +7,8 @@ import { icon, paintIcons } from './icons.js';
 paintIcons();
 
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
+const isDark = () => document.documentElement.dataset.mode === 'dark';
 const SAT = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}';
 export const PETAL_COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9'];
 const MILE = 1609.344, FEET = 3.28084;
@@ -19,7 +21,7 @@ try {
 } catch (e) { console.log('worker blob failed', e); }
 
 export const map = new maplibregl.Map({
-  container: 'map', style: MAP_STYLE, center: [-97.33, 32.9], zoom: 11, attributionControl: { compact: true },
+  container: 'map', style: isDark() ? DARK_STYLE : MAP_STYLE, center: [-97.33, 32.9], zoom: 11, attributionControl: { compact: true },
 });
 // The bottom panel folds down to a strip so the map has nearly the whole screen (Ryan, 12/17), as in the app.
 new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
@@ -52,6 +54,38 @@ new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
   fold.onclick = () => { set(!panel.classList.contains('folded')); requestAnimationFrame(place); };
   // Tapping the strip itself opens it again.
   panel.addEventListener('click', e => { if (panel.classList.contains('folded') && e.target !== fold && !fold.contains(e.target)) { e.preventDefault(); e.stopPropagation(); set(false); } }, true);
+}
+// Light and dark (Ryan, 12/19): his pick in the Menu, else the phone's setting. The basemap swaps too, keeping the
+// route, heatmap, pins and satellite layers that were added on top of it.
+{
+  const root = document.documentElement, mq = matchMedia('(prefers-color-scheme: dark)');
+  let base = null, shown = isDark() ? DARK_STYLE : MAP_STYLE;
+  map.once('load', () => { const st = map.getStyle(); base = { layers: new Set(st.layers.map(l => l.id)), sources: new Set(Object.keys(st.sources)) }; });
+  const apply = () => {
+    const m = localStorage.getItem('waymark.mode') || 'system';
+    root.dataset.mode = m === 'dark' || (m === 'system' && mq.matches) ? 'dark' : 'light';
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', isDark() ? '#162222' : '#2F4F4F');
+    for (const b of document.querySelectorAll('#modeSeg button')) b.setAttribute('aria-pressed', String(b.dataset.v === m));
+    const want = isDark() ? DARK_STYLE : MAP_STYLE;
+    if (want === shown || !base) return;
+    shown = want;
+    map.setStyle(want, { transformStyle: (prev, next) => {
+      const sources = { ...next.sources }, layers = [...next.layers];
+      for (const [k, v] of Object.entries(prev.sources)) if (!base.sources.has(k)) sources[k] = v;
+      const firstSymbol = layers.findIndex(l => l.type === 'symbol');
+      for (const l of prev.layers) if (!base.layers.has(l.id)) {
+        if (l.id === 'sat' && firstSymbol >= 0) layers.splice(firstSymbol, 0, l); else layers.push(l);
+      }
+      base = { layers: new Set(next.layers.map(l => l.id)), sources: new Set(Object.keys(next.sources)) };
+      return { ...next, sources, layers };
+    } });
+  };
+  document.getElementById('modeSeg').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    localStorage.setItem('waymark.mode', b.dataset.v); apply();
+  };
+  mq.addEventListener('change', apply);
+  apply();
 }
 // Round floating map buttons, as in Google Maps and Strava (Ryan, 12/18): layers, zoom on a mouse only, a compass
 // that shows when the map is turned or tilted, and my location. MapLibre's own locate control does the work, unseen.

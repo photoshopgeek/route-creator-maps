@@ -296,3 +296,37 @@ body.editmode #panel { display: none; }
 @media (min-width: 900px) { #fold { right: 72px; } /* the card sits left of the map buttons, so neither covers the other */ }
 /* If the grade key would meet it, it moves to the left (app.js place()). */
 #fold.left { right: auto; left: 12px; }
+
+/* Dark mode (Ryan, 12/19: "Still need a light and dark mode"): follows the phone unless picked in the Menu.
+   Slate surfaces, light text, F3 red kept for actions with a lighter red where it marks what's picked. */
+html[data-mode="dark"] { --bg: #162222; --ink: #e6eeee; --muted: #a7b6b6; --surf: #1f2e2e; --surf2: #2b3d3d; --line: #3f5555; --pick: #ff7b6b; color-scheme: dark; }
+html[data-mode="dark"] #panel, html[data-mode="dark"] #side, html[data-mode="dark"] .sheet, html[data-mode="dark"] #editBar,
+html[data-mode="dark"] .tour-card, html[data-mode="dark"] .option, html[data-mode="dark"] select, html[data-mode="dark"] button.second,
+html[data-mode="dark"] .chips button, html[data-mode="dark"] .skip, html[data-mode="dark"] .stepper input, html[data-mode="dark"] .nameinput,
+html[data-mode="dark"] .maplibregl-popup-content { background: var(--surf); color: var(--ink); }
+:where(html[data-mode="dark"]) button, html[data-mode="dark"] .seg, html[data-mode="dark"] button.mini, html[data-mode="dark"] .bar,
+html[data-mode="dark"] .optsbtn, html[data-mode="dark"] .loopchips button { background: var(--surf2); color: var(--ink); }
+html[data-mode="dark"] .seg button { background: none; }
+html[data-mode="dark"] .seg button[aria-pressed="true"], html[data-mode="dark"] button.chip[aria-pressed="true"],
+html[data-mode="dark"] .loopchips button[aria-pressed=true] { background: #3d5454; color: #fff; }
+html[data-mode="dark"] .option, html[data-mode="dark"] .petals div, html[data-mode="dark"] select, html[data-mode="dark"] .chips button,
+html[data-mode="dark"] button.second, html[data-mode="dark"] .stepper input, html[data-mode="dark"] .nameinput { border-color: var(--line); }
+html[data-mode="dark"] .option[aria-pressed="true"], html[data-mode="dark"] .loopchips button[aria-pressed=true],
+html[data-mode="dark"] .petals div.sel { border-color: var(--pick); }
+html[data-mode="dark"] .sidesec, html[data-mode="dark"] .people li { border-color: var(--line); }
+html[data-mode="dark"] .act { color: var(--ink); }
+html[data-mode="dark"] .act .ic { background: var(--surf2); fill: #e6eeee; }
+html[data-mode="dark"] .act.main .ic { background: var(--accent); fill: #fff; }
+html[data-mode="dark"] .askbox { background: #3a2422; }
+html[data-mode="dark"] .hint, html[data-mode="dark"] small { color: var(--muted); }
+html[data-mode="dark"] .tile { color: var(--ink); }
+html[data-mode="dark"] .tile[aria-pressed="true"] { color: var(--pick); }
+html[data-mode="dark"] .tile[aria-pressed="true"] .thumb { border-color: var(--pick); }
+html[data-mode="dark"] #editBar .textbtn { background: none; color: var(--ink); }
+html[data-mode="dark"] #legend:not(.vert) { background: var(--surf); color: var(--ink); }
+html[data-mode="dark"] button.main:not(.act), html[data-mode="dark"] #editDone { background: var(--accent); color: #fff; }
+html[data-mode="dark"] .act.main { background: none; color: var(--ink); }
+html[data-mode="dark"] .optsbtn, html[data-mode="dark"] .optsbtn * { color: var(--ink); }
+html[data-mode="dark"] .optsbtn .ic { fill: var(--ink); }
+html[data-mode="dark"] .searchpill, html[data-mode="dark"] .fab, html[data-mode="dark"] #fold, html[data-mode="dark"] #legend.vert { box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 2px 8px rgba(0,0,0,.5); }
+html[data-mode="dark"] #panel a, html[data-mode="dark"] #side a { color: #9fd3d3; }
