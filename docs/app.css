@@ -1,4 +1,4 @@
-:root { --slate: #2F4F4F; --accent: #FC4C02; --accent-btn: #D63F00; --bg: #f6f7f7; --ink: #1b2426; --muted: #5d6b6d; }
+:root { --slate: #2F4F4F; --accent: #AD0C02; --accent-btn: #AD0C02; --green: #3B7D2A; --bg: #f6f7f7; --ink: #1b2426; --muted: #5d6b6d; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
 body { display: flex; flex-direction: column; }
@@ -238,3 +238,13 @@ button.mini .ic { width: 16px; height: 16px; }
 @media (min-width: 900px) { .actbar { mask-image: none; -webkit-mask-image: none; flex-wrap: wrap; } }
 @media (min-width: 900px) { .actbar { flex-wrap: nowrap; padding-right: 0; justify-content: space-between; } .act { min-width: 0; flex: 1 1 0; padding: 0; } }
 .restitle { font-size: 16px; margin: 0; }
+/* F3 colours by default (Ryan, 12/18): slate bar and map buttons, F3 red for actions and the route, F3 green for what's picked. */
+.searchpill, .fab { background: var(--slate); color: #fff; }
+.searchpill .home { color: #fff; }
+.searchpill .iconbtn { color: #fff; }
+.searchpill .iconbtn:hover, .fab:hover { background: #3A5E5E; }
+.fab[aria-expanded="true"] { color: #fff; background: var(--green); }
+#compass .ic { fill: #ff8a80; }
+.tile[aria-pressed="true"] { color: var(--green); }
+.tile[aria-pressed="true"] .thumb { border-color: var(--green); }
+.searchpill .logo { box-shadow: 0 0 0 1.5px rgba(255,255,255,.4); }

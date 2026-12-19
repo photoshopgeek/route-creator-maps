@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 
 const $ = id => document.getElementById(id);
 const MILE = 1609.344;
-const COLOR = '#FC4C02';
+const COLOR = '#AD0C02'; // F3 red by default (Ryan, 12/18)
 const SHAPE_NAME = { LOOP: 'loop', OUT_AND_BACK: 'out & back', CLOVERLEAF: 'cloverleaf', OPEN: 'drawn route' };
 const WAY_NAME = ['trail', 'path', 'quiet road', 'busy road'];
 const WAY_COLOR = ['#2E7D32', '#0072B2', '#9E9E9E', '#D55E00'];

@@ -352,7 +352,7 @@ function openFlyover(route) {
 export async function decodeRoute(b64) {
   const o = await inflate(b64urlBytes(b64));
   // A link is anyone's text: only a plain colour code goes into the page, never markup.
-  const color = /^#[0-9a-fA-F]{3,8}$/.test(o.c || '') ? o.c : '#FC4C02';
+  const color = /^#[0-9a-fA-F]{3,8}$/.test(o.c || '') ? o.c : '#AD0C02';
   return { name: String(o.n || 'Route').slice(0, 80), color, shape: o.s || 'LOOP',
     coords: decodeLine(o.p), ele: o.e ? decodeInts(o.e).map(v => v / (o.d || 1)) : null, turns: o.t || [], petals: o.k || [] };
 }
