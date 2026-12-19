@@ -16,13 +16,33 @@
 </head>
 <body>
 <a class="skip" href="#panel" id="skip">Skip to the planner</a>
-<header>
-  <button id="menu" class="chip" hidden aria-label="Menu: saved routes, map layers, route options" aria-expanded="false" aria-controls="side">☰</button>
-  <a href="./" class="home" aria-label="Waymark: plan a run"><img src="icons/icon-192.png" alt="" class="logo">
-  <span class="brand">Waymark</span></a>
+<header id="topbar">
+  <div class="searchpill">
+    <button id="menu" class="iconbtn" hidden aria-label="Menu: saved routes, your runs, route options" aria-expanded="false" aria-controls="side" data-icon="menu"></button>
+    <a href="./" class="home" aria-label="Waymark: plan a run"><img src="icons/icon-192.png" alt="" class="logo"><span class="brand">Waymark</span></a>
+  </div>
   <span class="spacer"></span>
-  <button id="sat" class="chip" aria-pressed="false">Satellite</button>
 </header>
+<div id="fabs">
+  <button id="layersBtn" class="fab" aria-label="Map layers" aria-expanded="false" aria-controls="layersSheet" data-icon="layers"></button>
+  <button id="zoomIn" class="fab fine" aria-label="Zoom in" data-icon="plus"></button>
+  <button id="zoomOut" class="fab fine" aria-label="Zoom out" data-icon="minus"></button>
+  <button id="compass" class="fab" aria-label="Point north" hidden data-icon="compass"></button>
+  <button id="locate" class="fab" aria-label="Show my location" data-icon="locate"></button>
+</div>
+<div id="layersSheet" class="sheet" role="dialog" aria-label="Map layers" hidden>
+  <div class="sheethead"><b>Map type</b><button type="button" id="layersClose" class="iconbtn" aria-label="Close" data-icon="close"></button></div>
+  <div class="tiles">
+    <button type="button" class="tile" id="tileStd" aria-pressed="true"><span class="thumb std"></span>Default</button>
+    <button type="button" class="tile" id="tileSat" aria-pressed="false"><span class="thumb sat"></span>Satellite</button>
+  </div>
+  <b class="sheetsub">Map details</b>
+  <div class="tiles">
+    <button type="button" class="tile" id="tileHeat" aria-pressed="false"><span class="thumb heat"></span>Runs heatmap</button>
+  </div>
+  <input type="checkbox" id="layHeat" hidden>
+  <label class="slide">Heatmap strength <input type="range" id="layAlpha" min="20" max="100" step="5" value="70"></label>
+</div>
 <div id="map"></div>
 <main id="panel" tabindex="-1">
   <button type="button" id="fold" aria-label="Fold the panel down" aria-expanded="true"><span></span></button>
@@ -37,13 +57,13 @@
     <div class="row colorrow"><span>Color by</span><div class="seg" id="colorBy"><button type="button" data-v="ROUTE">Route</button><button type="button" data-v="HILLS">Hills</button><button type="button" data-v="WAY">Path</button></div></div>
     <div id="petals" class="petals"></div>
     <svg id="chart" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Elevation"></svg>
-    <div class="actions">
-      <button id="fly" class="main">3D flyover</button>
-      <button id="gpx">GPX</button>
-      <button id="fit">Garmin FIT</button>
-      <button id="turnsBtn">Turns</button>
+    <div class="actbar" id="vActions">
+      <button id="fly" class="act main" data-icon="terrain"><span>3D</span></button>
+      <button id="turnsBtn" class="act" data-icon="list"><span>Turns</span></button>
+      <button id="gpx" class="act" data-icon="download"><span>GPX</span></button>
+      <button id="fit" class="act" data-icon="watch"><span>Garmin</span></button>
     </div>
-    <p class="hint"><span id="planOwn"><a href="./">Plan your own run</a> · </span>GPX opens in Samsung Health, Strava, Apple Watch apps such as WorkOutDoors, and most watches. FIT is a Garmin course with turn prompts: open it with Garmin Connect.</p>
+    <p class="hint" id="exportHint"><span id="planOwn"><a href="./">Plan your own run</a> · </span>GPX works with Samsung Health, Strava and most watches. Garmin sends a FIT course with turn prompts to Garmin Connect.</p>
     <ol id="turns" hidden></ol>
   </div>
   <div id="empty" hidden>
@@ -52,11 +72,8 @@
   </div>
 </main>
 <aside id="side" aria-label="Menu: saved routes, map layers, route options">
-  <div class="sidehead"><b>Menu</b><button type="button" id="sideClose" aria-label="Close">✕</button></div>
-  <div class="sidesec" id="layers"><h2>Map layers</h2>
-    <label class="check"><input type="checkbox" id="layHeat" checked> Heatmap of runs</label>
-    <label class="slide">Heatmap strength <input type="range" id="layAlpha" min="20" max="100" step="5" value="70"></label>
-  </div>
+  <div class="sidehead"><b>Menu</b><button type="button" id="sideClose" class="iconbtn" aria-label="Close" data-icon="close"></button></div>
+  <div id="layers"></div>
   <div id="sideBody"></div>
 </aside>
 <div id="scrim" hidden></div>

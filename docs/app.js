@@ -3,6 +3,8 @@
 import * as maplibregl from './flyover/maplibre-gl.mjs';
 import { fitCourse, gpx, TURN_SAY } from './fit.js';
 import { initMarkers } from './markers.js';
+import { paintIcons } from './icons.js';
+paintIcons();
 
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const SAT = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}';
@@ -19,7 +21,6 @@ try {
 export const map = new maplibregl.Map({
   container: 'map', style: MAP_STYLE, center: [-97.33, 32.9], zoom: 11, attributionControl: { compact: true },
 });
-map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
 // The bottom panel folds down to a strip so the map has nearly the whole screen (Ryan, 12/17), as in the app.
 new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
 {
@@ -33,7 +34,20 @@ new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
   // Tapping the strip itself opens it again.
   panel.addEventListener('click', e => { if (panel.classList.contains('folded') && e.target !== fold && !fold.contains(e.target)) { e.preventDefault(); e.stopPropagation(); set(false); } }, true);
 }
-map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), 'top-right');
+// Round floating map buttons, as in Google Maps and Strava (Ryan, 12/18): layers, zoom on a mouse only, a compass
+// that shows when the map is turned or tilted, and my location. MapLibre's own locate control does the work, unseen.
+const geo = new maplibregl.GeolocateControl({ trackUserLocation: false });
+map.addControl(geo, 'top-right');
+$('locate').onclick = () => geo.trigger();
+$('zoomIn').onclick = () => map.zoomIn();
+$('zoomOut').onclick = () => map.zoomOut();
+$('compass').onclick = () => map.easeTo({ bearing: 0, pitch: 0 });
+const turned = () => {
+  const b = map.getBearing(), c = $('compass');
+  c.hidden = Math.abs(b) < 0.5 && map.getPitch() < 1;
+  c.querySelector('svg').style.transform = `rotate(${-b}deg)`;
+};
+map.on('rotate', turned); map.on('pitch', turned);
 
 let satellite = localStorage.getItem('waymark.sat') === '1';
 // The side panel (Ryan, 12/18): route options and saved routes slide in from the left, so the bottom panel keeps
@@ -51,9 +65,21 @@ let satellite = localStorage.getItem('waymark.sat') === '1';
   addEventListener('keydown', e => { if (e.key === 'Escape' && side.classList.contains('open')) set(false); });
 }
 
-const satBtn = $('sat');
+// The Layers sheet (Ryan, 12/18): picture tiles for the map type and details, as in Google Maps.
+{
+  const sheet = $('layersSheet'), btn = $('layersBtn');
+  const set = open => { sheet.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+  window.waymarkLayers = set;
+  btn.onclick = () => set(sheet.hidden);
+  $('layersClose').onclick = () => set(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) set(false); });
+  map.on('click', () => set(false));
+  $('tileHeat').onclick = () => $('layHeat').click();
+  $('layHeat').addEventListener('change', () => $('tileHeat').setAttribute('aria-pressed', String($('layHeat').checked)));
+}
 function applySat() {
-  satBtn.setAttribute('aria-pressed', String(satellite));
+  $('tileSat').setAttribute('aria-pressed', String(satellite));
+  $('tileStd').setAttribute('aria-pressed', String(!satellite));
   if (!map.isStyleLoaded()) return;
   if (satellite && !map.getSource('sat')) {
     map.addSource('sat', { type: 'raster', tiles: [SAT], tileSize: 256, maxzoom: 16, attribution: 'Imagery: USGS' });
@@ -64,7 +90,10 @@ function applySat() {
     map.removeLayer('sat'); map.removeSource('sat');
   }
 }
-satBtn.onclick = () => { satellite = !satellite; localStorage.setItem('waymark.sat', satellite ? '1' : '0'); applySat(); };
+const setSat = on => { satellite = on; localStorage.setItem('waymark.sat', on ? '1' : '0'); applySat(); };
+$('tileSat').onclick = () => setSat(true);
+$('tileStd').onclick = () => setSat(false);
+applySat();
 map.on('load', applySat);
 initMarkers(map).catch(e => console.log('markers', e));
 // On a shared route, a tapped start point just shows its name; the planner uses it as the start.
@@ -264,7 +293,7 @@ export function showRoute(route) {
     const b = new maplibregl.LngLatBounds(coords[0], coords[0]); coords.forEach(c => b.extend(c));
     // On a wide screen the panel is a card on the right: keep the route clear of it.
     const wide = matchMedia('(min-width: 900px)').matches;
-    map.fitBounds(b, { padding: wide ? { top: 40, bottom: 40, left: 40, right: 470 } : 40, duration: 0 });
+    map.fitBounds(b, { padding: wide ? { top: 80, bottom: 40, left: 40, right: 470 } : { top: 76, bottom: 24, left: 24, right: 68 }, duration: 0 });
   };
   if (map.isStyleLoaded()) add(); else map.once('load', add);
 
@@ -273,10 +302,10 @@ export function showRoute(route) {
     `<li>${TURN_SAY[kind]}${onto ? ' onto ' + escapeHtml(onto) : ''} <small>at ${(along[Math.min(i, along.length - 1)] / MILE).toFixed(2)} mi</small></li>`).join('')
     || '<li>No turns to call out.</li>';
   // The list sits under the buttons, often below the panel's fold: open the panel and bring it into view (Ryan, 12/18).
-  $('turns').hidden = true; $('turnsBtn').textContent = 'Turns';
+  $('turns').hidden = true; $('turnsBtn').querySelector('span').textContent = 'Turns';
   $('turnsBtn').onclick = () => {
     const t = $('turns'), open = t.hidden;
-    t.hidden = !open; $('turnsBtn').textContent = open ? 'Hide turns' : 'Turns';
+    t.hidden = !open; $('turnsBtn').querySelector('span').textContent = open ? 'Hide turns' : 'Turns';
     if (open) { $('panel').classList.remove('folded'); requestAnimationFrame(() => t.scrollIntoView({ behavior: 'smooth', block: 'nearest' })); }
   };
 

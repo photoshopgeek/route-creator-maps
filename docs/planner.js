@@ -4,6 +4,7 @@ import * as maplibregl from './flyover/maplibre-gl.mjs';
 import { map, showRoute, dist, decodeRoute } from './app.js';
 import { ownPoints, addOwnPoint, removeOwnPoint, allPoints, selectPoint } from './markers.js';
 import { initTour } from './tour.js';
+import { icon } from './icons.js';
 
 const $ = id => document.getElementById(id);
 const MILE = 1609.344;
@@ -51,7 +52,7 @@ $('planner').innerHTML = `
   <div class="chips checks" id="pSurf" role="group" aria-label="Run on">
     <button type="button" data-b="1">Trails</button><button type="button" data-b="2">Sidewalks</button><button type="button" data-b="4">Roads</button>
   </div>
-  <button type="button" id="pOptsBtn" class="optsbtn"><span>More options</span><small id="pOptsSum"></small><b>›</b></button>
+  <button type="button" id="pOptsBtn" class="optsbtn"><span>More options</span><small id="pOptsSum"></small>${icon('tune')}</button>
   <div id="pMore" class="sidesec"><h2>Route options</h2>
     <div class="row"><label for="pHeading">Head</label><select id="pHeading">${HEADINGS.map(([l, v]) =>
       `<option value="${v}"${v === s.heading ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -76,40 +77,36 @@ $('planner').innerHTML = `
     </div>
   </div>
   <button type="button" id="pGo" class="main wide">Make routes</button>
-  <button type="button" id="pDraw" class="wide second">✏️ Draw your own</button>
+  <button type="button" id="pDraw" class="wide second">${icon('edit')} Draw your own</button>
   <p id="pStatus" class="hint" aria-live="polite"></p>
   <div id="pSavedBox" class="sidesec"><h2 id="pSavedTitle">Saved routes</h2><div id="pSaved" class="options"></div></div>
 </div>
 <div id="pResults" hidden>
-  <div class="reshead"><button type="button" id="pBack">‹ Change</button><b id="pResTitle"></b></div>
+  <div class="reshead"><button type="button" id="pBack">${icon('back')}Change</button><h1 id="pResTitle" class="restitle"></h1></div>
   <div id="pDrawBar" hidden>
     <p class="hint">Tap the map to add points. Each one joins the last along streets and trails. Drag a dot to move it, tap it to delete it.</p>
     <div class="row"><span>Finish</span>${seg('pFinish', [['Where I stop', 'OPEN'], ['Back to start', 'LOOP']], s.drawFinish || 'OPEN')}</div>
   </div>
   <div id="pOptions" class="options"></div>
   <div class="editbox"><p id="pResStatus" class="hint" aria-live="polite"></p><div id="pEditRow" class="minirow"></div></div>
-  <div class="actions" id="pActions"><button type="button" id="pSaveRoute" class="main">Save route</button><button type="button" id="pShare">Share a link</button><button type="button" id="pDelRoute" hidden>Delete</button>
-    <button type="button" id="pMoreBtn" class="morebtn" aria-expanded="false" aria-controls="pMenuList">More</button>
-    <div class="menulist" id="pMenuList" hidden><button type="button" id="pRev">Run it the other way</button></div></div>
+  <div class="actbar" id="pActions"><button type="button" id="pSaveRoute" class="act main">${icon('save')}<span>Save</span></button><button type="button" id="pShare" class="act">${icon('share')}<span>Share</span></button><button type="button" id="pRev" class="act">${icon('reverse')}<span>Reverse</span></button><button type="button" id="pDelRoute" class="act" hidden>${icon('delete')}<span>Delete</span></button></div>
 </div>`;
 $('planner').hidden = false;
 // Options and saved routes live in the side panel (Ryan, 12/18: the bottom panel was too busy).
 // Saved routes first, then map layers, then route options (Ryan, 12/18 cleanup).
 $('side').insertBefore($('pSavedBox'), $('layers'));
 $('sideBody').append($('pMore'));
-// One action row under the stats: Save, Share, then More (reverse, flyover, turns, GPX, FIT).
+// One icon action row under the stats, as in Google Maps (Ryan, 12/18): Save, Share, Reverse, then 3D, Turns, GPX, Garmin.
 {
-  const v = $('viewer'), list = $('pMenuList'), oldRow = v.querySelector(':scope > .actions');
-  v.querySelector('.stats').after($('pActions'));
-  for (const id of ['fly', 'turnsBtn', 'gpx', 'fit']) { $(id).classList.remove('main'); list.append($(id)); }
-  const help = document.createElement('p'); help.className = 'hint menuhint';
-  help.textContent = 'GPX opens in Samsung Health, Strava, Apple Watch apps such as WorkOutDoors, and most watches. FIT is a Garmin course with turn prompts: open it with Garmin Connect.';
-  list.append(help);
-  oldRow.remove(); v.querySelector('#planOwn')?.parentElement?.remove();
+  const v = $('viewer'), row = $('pActions'), vrow = $('vActions');
+  v.querySelector('.stats').after(row);
+  $('fly').classList.remove('main');
+  row.append(...vrow.children); vrow.remove();
+  row.append($('pDelRoute'));
+  row.after($('exportHint'));
+  $('exportHint').after($('turns'));
+  $('planOwn').hidden = true;
   $('name').hidden = true;
-  const menu = open => { list.hidden = !open; $('pMoreBtn').setAttribute('aria-expanded', String(open)); };
-  $('pMoreBtn').onclick = () => menu(list.hidden);
-  list.addEventListener('click', e => { if (e.target.closest('button')) menu(false); });
 }
 $('pOptsBtn').onclick = () => window.waymarkSide?.(true);
 $('menu').hidden = false;
@@ -150,16 +147,6 @@ function runsInfo(i) {
   if (i.group) $('pRunsInfo').textContent += ` The group adds ${i.group} run${i.group === 1 ? '' : 's'}.`;
   if (i.group != null) lastGroup = i.group;
   $('pRunsShow').hidden = $('pRunsClear').hidden = !n;
-  // A "My runs" switch in the header once he has some, so the heatmap is one tap away (Ryan, 12/18).
-  let chip = document.getElementById('runsChip');
-  if (any && !chip) {
-    chip = document.createElement('button');
-    chip.id = 'runsChip'; chip.className = 'chip'; chip.textContent = 'Heatmap';
-    chip.setAttribute('aria-pressed', String(runsShown));
-    chip.onclick = () => showRuns(!runsShown);
-    document.querySelector('header').insertBefore(chip, document.getElementById('sat'));
-  }
-  if (chip) chip.hidden = !any;
 }
 // A random id for his shared runs, kept in this browser, so sharing again replaces them and he can take them out.
 const groupId = localStorage.getItem('waymark.groupId') || (() => {
@@ -248,6 +235,7 @@ async function showRuns(on) {
   $('pRunsShow').textContent = on ? 'Hide on map' : 'Show on map';
   const chip = document.getElementById('runsChip'); if (chip) chip.setAttribute('aria-pressed', String(on));
   const box = document.getElementById('layHeat'); if (box) box.checked = on;
+  document.getElementById('tileHeat')?.setAttribute('aria-pressed', String(on));
   for (const id of RUN_LAYERS) if (map.getLayer(id)) map.removeLayer(id);
   if (map.getSource('myruns')) map.removeSource('myruns');
   if (!on) return;
@@ -284,7 +272,7 @@ async function showRuns(on) {
   try { draw(); } catch (e) { map.once('load', draw); } // the map's style may still be loading
 }
 $('pRunsShow').onclick = () => showRuns(!runsShown);
-$('layHeat').checked = runsShown;
+$('layHeat').checked = runsShown; $('tileHeat').setAttribute('aria-pressed', String(runsShown));
 // How see-through the heatmap is (Ryan, 12/18: "maybe some transparency"), kept in this browser.
 function heatAlpha() { return +(localStorage.getItem('waymark.heatAlpha') || 0.7); }
 $('layAlpha').value = Math.round(heatAlpha() * 100);
@@ -798,9 +786,9 @@ function editRow() {
       .setLngLat(handles[picked].getLngLat()).setDOMContent(box).addTo(map);
   }
   $('pEditRow').innerHTML = (picked != null ? `<button type="button" class="mini danger" id="pDelPt">Delete this point</button>` : '') +
-    (undoStack.length ? '<button type="button" class="mini" id="pUndo">↶ Undo</button>' : '') +
+    (undoStack.length ? `<button type="button" class="mini" id="pUndo">${icon('undo')} Undo</button>` : '') +
     (drawing && routes.length ? '<button type="button" class="mini" id="pClear">Clear</button>' : '') +
-    (routes[chosen]?.wp?.length && !openSaved ? `<button type="button" class="mini${erasing ? ' on' : ''}" id="pErase" aria-pressed="${erasing}">⌫ Eraser${erasing ? ' on' : ''}</button>` : '');
+    (routes[chosen]?.wp?.length && !openSaved ? `<button type="button" class="mini${erasing ? ' on' : ''}" id="pErase" aria-pressed="${erasing}">${icon('eraser')} Eraser${erasing ? ' on' : ''}</button>` : '');
   if ($('pErase')) $('pErase').onclick = () => {
     erasing = !erasing; picked = null; editRow();
     $('pResStatus').textContent = erasing ? 'Eraser on: tap a stretch you don’t want (a spur, a detour) and the point that pulls the route there goes. Tap Eraser again when done.' : '';

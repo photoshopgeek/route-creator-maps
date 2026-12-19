@@ -1,5 +1,6 @@
 // The guided tour (Ryan, 12/17: "highlights the features as it walks through"): each step dims the page, lights
 // up one real control and says what it does. Opens on the first visit and from the ? button in the header.
+import { icon } from './icons.js';
 const KEY = 'waymark.toured';
 
 const STEPS = [
@@ -8,11 +9,11 @@ const STEPS = [
   { at: '#pMiles', row: true, title: 'How far', text: 'Tap − and + in half miles, or type a distance. Routes come within about half a mile of it.' },
   { at: '#pShape', title: 'What shape', text: 'A loop, an out-and-back, or a cloverleaf: 2 to 4 loops from the same start, with a card for each so one can be redrawn.' },
   { at: '#pSurf', title: 'What to run on', text: 'Tick any mix of trails, sidewalks and roads. Busy roads with no sidewalk are avoided unless you allow them.' },
-  { at: '#pMore', side: true, title: 'More options', text: 'In the side panel (☰ or More options): head a direction, go flatter or hillier, stick to lit streets after dark, allow busy roads, or import your runs so routes lean toward streets you know. Some starts offer a favorite street on Hillier, like Elaine from Paradise Cove.' },
+  { at: '#pMore', side: true, title: 'More options', text: 'In the menu (☰ or More options): head a direction, go flatter or hillier, stick to lit streets after dark, allow busy roads, or import your runs so routes lean toward streets you know. Some starts offer a favorite street on Hillier, like Elaine from Paradise Cove.' },
   { at: '#pGo', title: 'Make routes', text: 'You get three options to compare. Each shows its miles and what it runs on, with the climb and an elevation chart below.' },
   { at: '#pDraw', title: 'Draw your own', text: 'Tap the map to add points; each joins the last along streets and trails. Drag a dot to reshape any route, tap it to delete, and Undo if you change your mind.' },
   { at: '#pSavedBox', side: true, title: 'Saved routes', text: 'Routes you save stay on this phone. Share sends a link: it opens here with the map, GPX and Garmin FIT downloads and a 3D flyover.' },
-  { at: '#sat', title: 'Satellite', text: 'Switch the map to aerial photos to see the trails and terrain.' },
+  { at: '#layersBtn', title: 'Map layers', text: 'Switch to satellite photos to see the trails and terrain, or turn the heatmap of runs on and off.' },
   { at: '#help', title: 'That’s it', text: 'Tap ? anytime to see this tour again. Have a good run!' },
 ];
 
@@ -82,9 +83,9 @@ export function initTour() {
   const header = document.querySelector('header');
   if (header && !document.getElementById('help')) {
     const b = document.createElement('button');
-    b.id = 'help'; b.className = 'chip'; b.textContent = '?'; b.setAttribute('aria-label', 'Show the tour');
+    b.id = 'help'; b.className = 'fab'; b.innerHTML = icon('help'); b.setAttribute('aria-label', 'Show the tour');
     b.onclick = startTour;
-    header.insertBefore(b, document.getElementById('sat'));
+    header.append(b);
   }
   if (!localStorage.getItem(KEY)) setTimeout(startTour, 900);
 }
