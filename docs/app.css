@@ -1,4 +1,4 @@
-:root { --slate: #2F4F4F; --accent: #AD0C02; --accent-btn: #AD0C02; --bg: #f6f7f7; --ink: #1b2426; --muted: #5d6b6d; }
+:root { --slate: #111111; --accent: #AD0C02; --accent-btn: #AD0C02; --bg: #f6f6f6; --ink: #1b1b1b; --muted: #666666; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
 body { display: flex; flex-direction: column; }
@@ -16,7 +16,7 @@ h1 { font-size: 19px; margin: 0 0 10px; }
 .petals i { display: inline-block; width: 16px; height: 5px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
 #chart { width: 100%; height: 60px; margin-top: 10px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-button { font: inherit; border: 0; border-radius: 22px; padding: 10px 16px; background: #e8eded; color: var(--ink); font-weight: 600; cursor: pointer; }
+button { font: inherit; border: 0; border-radius: 22px; padding: 10px 16px; background: #ebebeb; color: var(--ink); font-weight: 600; cursor: pointer; }
 /* Buttons use a deeper orange so white text reads (4.6:1); the route line keeps the brand orange. */
 button.main { background: var(--accent-btn); color: #fff; }
 button.chip { background: rgba(255,255,255,.16); color: #fff; padding: 6px 12px; font-size: 14px; min-height: 36px; min-width: 36px; }
@@ -25,7 +25,7 @@ button.chip[aria-pressed="true"] { background: #fff; color: var(--slate); }
 #turns { margin: 10px 0 0; padding-left: 22px; font-size: 15px; }
 #turns li { padding: 3px 0; }
 #turns small { color: var(--muted); }
-#flyover { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 50; background: #1b2426; }
+#flyover { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 50; background: #1b1b1b; }
 .maplibregl-ctrl-attrib { font-size: 10px; }
 a { color: var(--slate); }
 /* Planner */
@@ -34,7 +34,7 @@ a { color: var(--slate); }
 .stepper { display: flex; align-items: center; gap: 6px; }
 .stepper button { width: 40px; height: 40px; padding: 0; font-size: 20px; }
 .stepper input { width: 64px; font: inherit; font-size: 20px; font-weight: 650; text-align: center; border: 1px solid #d5dbdb; border-radius: 10px; padding: 6px; }
-.seg { display: flex; background: #e8eded; border-radius: 22px; padding: 3px; gap: 2px; margin: 10px 0; }
+.seg { display: flex; background: #ebebeb; border-radius: 22px; padding: 3px; gap: 2px; margin: 10px 0; }
 .row .seg { margin: 0; flex: 1; }
 .seg button { flex: 1; padding: 8px 6px; background: transparent; font-size: 15px; }
 .seg button[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
@@ -49,14 +49,14 @@ select { font: inherit; padding: 8px; border-radius: 10px; border: 1px solid #d5
 button.wide { width: 100%; padding: 13px; font-size: 17px; }
 button:disabled { opacity: .55; }
 button.link { background: none; padding: 10px 0; margin: -10px 0; color: var(--slate); text-decoration: underline; font-weight: 600; border-radius: 0; }
-button.mini { padding: 3px 10px; margin-left: 8px; font-size: 13px; background: #e8eded; }
+button.mini { padding: 3px 10px; margin-left: 8px; font-size: 13px; background: #ebebeb; }
 .reshead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .reshead button { padding: 6px 12px; }
 .options { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; }
 .option { text-align: left; background: #fff; border: 1px solid #d5dbdb; border-radius: 12px; padding: 10px 12px; font-weight: 400; }
 .option[aria-pressed="true"] { border: 2px solid var(--accent); padding: 9px 11px; }
 .option b { display: block; margin-bottom: 6px; }
-.bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: #e8eded; }
+.bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: #ebebeb; }
 .option small { display: block; color: var(--muted); margin-top: 4px; }
 .optrow { display: flex; gap: 8px; }
 .optrow .option { flex: 1; text-align: center; padding: 9px 6px; font-weight: 600; min-height: 44px; }
@@ -78,7 +78,7 @@ button.mini { padding: 3px 10px; margin-left: 8px; font-size: 13px; background: 
 #pStartList { flex: 1; min-width: 0; }
 #pSaved { margin-top: 6px; }
 button.second { margin-top: 8px; background: #fff; border: 1px solid #d5dbdb; }
-.handle { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #2F4F4F; cursor: grab; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.handle { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #111111; cursor: grab; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
 .handle.picked { background: #D32F2F; border-color: #fff; width: 22px; height: 22px; }
 button.mini.danger { background: #D32F2F; color: #fff; }
 .minirow { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
@@ -87,7 +87,7 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 .label small { font-size: 13px; }
 .checks button { display: inline-flex; align-items: center; gap: 8px; }
 .checks button::before { content: ''; width: 18px; height: 18px; border-radius: 5px; border: 2px solid #9aa5a6; background: #fff; box-sizing: border-box; flex: none; }
-.checks button[aria-pressed="true"]::before { border-color: #fff; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%232F4F4F' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat; }
+.checks button[aria-pressed="true"]::before { border-color: #fff; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23111111' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat; }
 /* The guided tour: a dimmed page with one control lit up, and a card saying what it does. */
 .tour { position: fixed; inset: 0; z-index: 60; }
 .tour-hole { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(15, 25, 27, .62); outline: 3px solid var(--accent);
@@ -125,7 +125,7 @@ body.editmode #fold { display: none; }
 .dotpopup .maplibregl-popup-content { padding: 4px; border-radius: 12px; }
 .dotpopup .maplibregl-popup-tip { display: none; }
 .dotpop button { margin: 0; }
-.mini.on { background: #2F4F4F; color: #fff; }
+.mini.on { background: #111111; color: #fff; }
 
 /* The side panel (Ryan, 12/18): route options and saved routes slide in from the left. */
 #side { position: fixed; top: 0; bottom: 0; left: 0; width: min(360px, 88vw); z-index: 40; background: #fff; overflow-y: auto;
@@ -218,7 +218,7 @@ button .ic { pointer-events: none; }
 .actbar::-webkit-scrollbar { display: none; }
 .act { flex: 0 0 auto; min-width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 4px; background: none;
   border-radius: 12px; font-size: 12px; font-weight: 600; color: var(--ink); }
-.act .ic { box-sizing: content-box; padding: 11px; border-radius: 50%; background: #eef2f2; fill: var(--slate); }
+.act .ic { box-sizing: content-box; padding: 11px; border-radius: 50%; background: #f0f0f0; fill: var(--slate); }
 .act.main .ic { background: var(--accent-btn); fill: #fff; }
 .act:hover .ic { filter: brightness(.96); }
 #viewer #exportHint { margin: 4px 0 10px; font-size: 12px; }
@@ -271,7 +271,7 @@ body.editmode #panel { display: none; }
 #editBar #pResStatus { margin: 4px 0; }
 .loopchips { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 0; }
 .loopchips:empty { display: none; }
-.loopchips button { margin: 0; padding: 6px 12px; border-radius: 999px; background: #eef2f2; color: var(--ink, #1b2426);
+.loopchips button { margin: 0; padding: 6px 12px; border-radius: 999px; background: #f0f0f0; color: var(--ink, #1b1b1b);
   border: 2px solid transparent; font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
 .loopchips button i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .loopchips button[aria-pressed=true] { border-color: var(--accent); background: #fff; font-weight: 600; }
@@ -299,7 +299,7 @@ body.editmode #panel { display: none; }
 
 /* Dark mode (Ryan, 12/19: "Still need a light and dark mode"): follows the phone unless picked in the Menu.
    Slate surfaces, light text, F3 red kept for actions with a lighter red where it marks what's picked. */
-html[data-mode="dark"] { --bg: #162222; --ink: #e6eeee; --muted: #a7b6b6; --surf: #1f2e2e; --surf2: #2b3d3d; --line: #3f5555; --pick: #ff7b6b; color-scheme: dark; }
+html[data-mode="dark"] { --bg: #121212; --ink: #eeeeee; --muted: #b0b0b0; --surf: #1e1e1e; --surf2: #2c2c2c; --line: #404040; --pick: #ff7b6b; color-scheme: dark; }
 html[data-mode="dark"] #panel, html[data-mode="dark"] #side, html[data-mode="dark"] .sheet, html[data-mode="dark"] #editBar,
 html[data-mode="dark"] .tour-card, html[data-mode="dark"] .option, html[data-mode="dark"] select, html[data-mode="dark"] button.second,
 html[data-mode="dark"] .chips button, html[data-mode="dark"] .skip, html[data-mode="dark"] .stepper input, html[data-mode="dark"] .nameinput,
@@ -308,14 +308,14 @@ html[data-mode="dark"] .maplibregl-popup-content { background: var(--surf); colo
 html[data-mode="dark"] .optsbtn, html[data-mode="dark"] .loopchips button { background: var(--surf2); color: var(--ink); }
 html[data-mode="dark"] .seg button { background: none; }
 html[data-mode="dark"] .seg button[aria-pressed="true"], html[data-mode="dark"] button.chip[aria-pressed="true"],
-html[data-mode="dark"] .loopchips button[aria-pressed=true] { background: #3d5454; color: #fff; }
+html[data-mode="dark"] .loopchips button[aria-pressed=true] { background: #3d3d3d; color: #fff; }
 html[data-mode="dark"] .option, html[data-mode="dark"] .petals div, html[data-mode="dark"] select, html[data-mode="dark"] .chips button,
 html[data-mode="dark"] button.second, html[data-mode="dark"] .stepper input, html[data-mode="dark"] .nameinput { border-color: var(--line); }
 html[data-mode="dark"] .option[aria-pressed="true"], html[data-mode="dark"] .loopchips button[aria-pressed=true],
 html[data-mode="dark"] .petals div.sel { border-color: var(--pick); }
 html[data-mode="dark"] .sidesec, html[data-mode="dark"] .people li { border-color: var(--line); }
 html[data-mode="dark"] .act { color: var(--ink); }
-html[data-mode="dark"] .act .ic { background: var(--surf2); fill: #e6eeee; }
+html[data-mode="dark"] .act .ic { background: var(--surf2); fill: #eeeeee; }
 html[data-mode="dark"] .act.main .ic { background: var(--accent); fill: #fff; }
 html[data-mode="dark"] .askbox { background: #3a2422; }
 html[data-mode="dark"] .hint, html[data-mode="dark"] small { color: var(--muted); }
@@ -329,7 +329,7 @@ html[data-mode="dark"] .act.main { background: none; color: var(--ink); }
 html[data-mode="dark"] .optsbtn, html[data-mode="dark"] .optsbtn * { color: var(--ink); }
 html[data-mode="dark"] .optsbtn .ic { fill: var(--ink); }
 html[data-mode="dark"] .searchpill, html[data-mode="dark"] .fab, html[data-mode="dark"] #fold, html[data-mode="dark"] #legend.vert { box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 2px 8px rgba(0,0,0,.5); }
-html[data-mode="dark"] #panel a, html[data-mode="dark"] #side a { color: #9fd3d3; }
+html[data-mode="dark"] #panel a, html[data-mode="dark"] #side a { color: #ff9a8f; }
 .statsrow { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; margin: 12px 0 4px; font-size: 15px; }
 .statsrow input { width: 18px; height: 18px; accent-color: var(--accent); }
 .statsrow small { grid-column: 2; color: var(--muted); font-size: 12px; }

@@ -65,7 +65,7 @@ new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
   const apply = () => {
     const m = localStorage.getItem('waymark.mode') || 'system';
     root.dataset.mode = m === 'dark' || (m === 'system' && mq.matches) ? 'dark' : 'light';
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', isDark() ? '#162222' : '#2F4F4F');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', isDark() ? '#121212' : '#111111');
     for (const b of document.querySelectorAll('#modeSeg button')) b.setAttribute('aria-pressed', String(b.dataset.v === m));
     const want = isDark() ? DARK_STYLE : MAP_STYLE;
     if (want === shown || !base) return;
@@ -348,7 +348,7 @@ export function showRoute(route) {
     map.addLayer({ id: 'miles-dot', type: 'circle', source: 'miles', paint: { 'circle-radius': 9, 'circle-color': '#fff',
       'circle-stroke-color': route.color, 'circle-stroke-width': 2 } });
     map.addLayer({ id: 'miles-label', type: 'symbol', source: 'miles', layout: { 'text-field': ['get', 'label'], 'text-size': 11,
-      'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#1b2426' } });
+      'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#1b1b1b' } });
     map.addLayer({ id: 'start-dot', type: 'circle', source: 'start', paint: { 'circle-radius': 8, 'circle-color': '#AD0C02',
       'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
     const b = new maplibregl.LngLatBounds(coords[0], coords[0]); coords.forEach(c => b.extend(c));

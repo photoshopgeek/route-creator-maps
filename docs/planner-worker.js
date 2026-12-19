@@ -272,6 +272,7 @@ onmessage = async ({ data: m }) => {
       reply({ ok: true });
     } else if (m.type === 'plan') {
       const a = m.args;
+      if (engine.setFit) engine.setFit(a.fit || 'CLOSE', a.lean || 'EITHER');
       reply({ routes: JSON.parse(engine.plan(a.lat, a.lon, a.miles, a.shape, a.surfaces, a.count, a.heading,
         a.lit, a.busyOk, a.hills, a.loops, a.mustRun || '')) });
     } else if (m.type === 'move') {

@@ -20,7 +20,7 @@ const HEADINGS = [['Any way', -1], ['North', 0], ['Northeast', 45], ['East', 90]
 
 const saved = JSON.parse(localStorage.getItem('waymark.plan') || '{}');
 const s = Object.assign({ miles: 5, shape: 'LOOP', loops: 3, surfaces: 2 | 4, heading: -1, hills: 'ANY', lit: false,
-  busyOk: false, start: null }, saved);
+  busyOk: false, fit: 'CLOSE', lean: 'EITHER', start: null }, saved);
 const keep = () => { localStorage.setItem('waymark.plan', JSON.stringify(s)); optsSum(); };
 // What's set in the side panel's options, on the button that opens it, so nothing set there is out of sight.
 function optsSum() {
@@ -31,6 +31,8 @@ function optsSum() {
   if (s.hills === 'FLAT') on.push('Flatter'); else if (s.hills === 'HILLY') on.push('Hillier');
   if (s.lit) on.push('Lit');
   if (s.busyOk) on.push('Busy roads OK');
+  if (s.fit === 'EXACT') on.push('Exact distance'); else if (s.fit === 'LOOSE') on.push('Loose distance');
+  if (s.lean === 'OVER') on.push('Rather longer'); else if (s.lean === 'UNDER') on.push('Rather shorter');
   el.textContent = on.filter(Boolean).join(' · ');
 }
 
@@ -58,6 +60,9 @@ $('planner').innerHTML = `
     <div class="row"><label for="pHeading">Head</label><select id="pHeading">${HEADINGS.map(([l, v]) =>
       `<option value="${v}"${v === s.heading ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="row"><span>Hills</span>${seg('pHills', [['Any', 'ANY'], ['Flatter', 'FLAT'], ['Hillier', 'HILLY']], s.hills)}</div>
+    <div class="row"><span>Distance</span>${seg('pFit', [['Exact', 'EXACT'], ['Close', 'CLOSE'], ['Loose', 'LOOSE']], s.fit)}</div>
+    <div class="row"><span>Rather run</span>${seg('pLean', [['Either', 'EITHER'], ['Longer', 'OVER'], ['Shorter', 'UNDER']], s.lean)}</div>
+    <p class="hint">How close routes keep to your distance, and which way they miss when they can't hit it.</p>
     <div id="pMustRow" hidden><p class="hint" id="pMustLabel"></p><div class="chips checks" id="pMust"></div></div>
     <label class="check"><input type="checkbox" id="pLit"${s.lit ? ' checked' : ''}> Lit streets (after dark)</label>
     <label class="check"><input type="checkbox" id="pBusy"${s.busyOk ? ' checked' : ''}> Busy roads OK</label>
@@ -127,6 +132,8 @@ function bindSeg(id, set) {
 bindSeg('pShape', v => { s.shape = v; });
 bindSeg('pLoops', v => { s.loops = Number(v); });
 bindSeg('pHills', v => { s.hills = v; });
+bindSeg('pFit', v => { s.fit = v; });
+bindSeg('pLean', v => { s.lean = v; });
 $('pSurf').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   const bit = Number(b.dataset.b);
@@ -647,7 +654,7 @@ $('pGo').onclick = async () => {
     status('Planning routes…');
     const clover = s.shape === 'CLOVERLEAF';
     lastArgs = { lat: s.start[1], lon: s.start[0], miles: s.miles, shape: s.shape, surfaces: s.surfaces,
-      count: clover ? 1 : 3, heading: s.heading, lit: s.lit, busyOk: s.busyOk, hills: s.hills, loops: clover ? s.loops : 1,
+      count: clover ? 1 : 3, heading: s.heading, lit: s.lit, busyOk: s.busyOk, hills: s.hills, loops: clover ? s.loops : 1, fit: s.fit, lean: s.lean,
       mustRun: mustStreet() ? mustStreet().spec : '' };
     const r = await ask({ type: 'plan', args: lastArgs });
     if (!r.routes.length && lastArgs.mustRun) { status(`No loop of that distance takes in ${mustStreet().street} from here. Try a longer run.`); return; }
