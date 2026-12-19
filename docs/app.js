@@ -8,7 +8,7 @@ paintIcons();
 
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const SAT = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}';
-const PETAL_COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9'];
+export const PETAL_COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9'];
 const MILE = 1609.344, FEET = 3.28084;
 const $ = id => document.getElementById(id);
 
@@ -35,7 +35,6 @@ new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
     fold.querySelector('b').textContent = folded ? 'Show' : 'Hide';
   };
   set(false);
-  window.waymarkFold = set;
   fold.onclick = () => set(!panel.classList.contains('folded'));
   // Tapping the strip itself opens it again.
   panel.addEventListener('click', e => { if (panel.classList.contains('folded') && e.target !== fold && !fold.contains(e.target)) { e.preventDefault(); e.stopPropagation(); set(false); } }, true);
@@ -323,23 +322,26 @@ export function showRoute(route) {
   const safe = route.name.replace(/[^A-Za-z0-9 ._-]/g, '').trim() || 'route';
   // A cloverleaf can go out as one file or one file per loop (Ryan, 12/19), so each loop can be its own course.
   const files = kind => {
-    const one = (name, c, a, t) => kind === 'gpx'
-      ? new File([gpx(name, c)], `${name.replace(/[^A-Za-z0-9 ._-]/g, '').trim() || 'route'}.gpx`, { type: 'application/gpx+xml' })
-      : new File([fitCourse(name, c, a, t)], `${name.replace(/[^A-Za-z0-9 ._-]/g, '').trim() || 'route'}.fit`, { type: 'application/octet-stream' });
+    // The course name is what the watch shows (FIT keeps 15 characters): a loop's leads with its number.
+    const one = (name, file, c, a, t) => kind === 'gpx'
+      ? new File([gpx(name, c)], `${file}.gpx`, { type: 'application/gpx+xml' })
+      : new File([fitCourse(name, c, a, t)], `${file}.fit`, { type: 'application/octet-stream' });
     return {
-      all: () => [one(safe, coords, along, route.turns)],
+      all: () => [one(route.name, safe, coords, along, route.turns)],
       each: () => starts.map((s0, k) => {
         const end = (starts[k + 1] ?? coords.length - 1);
         const c = coords.slice(s0, end + 1), a = along.slice(s0, end + 1).map(x => x - along[s0]);
-        const t = route.turns.filter(([i]) => i >= s0 && i <= end).map(([i, ...rest]) => [i - s0, ...rest]);
-        return one(`${safe} - Loop ${k + 1}`, c, a, t);
+        // A turn on the join belongs to the next loop's start, not this loop's finish.
+        const last = k === starts.length - 1;
+        const t = route.turns.filter(([i]) => i >= s0 && (last ? i <= end : i < end)).map(([i, ...rest]) => [i - s0, ...rest]);
+        return one(`Loop ${k + 1} ${(a[a.length - 1] / MILE).toFixed(2)} mi`, `${safe} - Loop ${k + 1}`, c, a, t);
       }),
     };
   };
   const exportAs = kind => {
     const f = files(kind);
     if (starts.length < 2) { saveFiles(f.all()); return; }
-    exportChoice(kind === 'gpx' ? 'GPX' : 'Garmin course', starts.length, which => saveFiles(f[which]()));
+    exportChoice(kind === 'gpx' ? 'Export GPX' : 'Export to Garmin', starts.length, which => saveFiles(f[which]()));
   };
   $('gpx').onclick = () => exportAs('gpx');
   $('fit').onclick = () => exportAs('fit');
@@ -362,10 +364,13 @@ function drawChart(route) {
 /** Asks how a cloverleaf goes out: every loop in one file, or a file for each loop. */
 function exportChoice(what, n, done) {
   const sh = $('exportSheet');
-  $('exportTitle').textContent = `Export ${what}`;
+  $('exportTitle').textContent = what;
   $('exportEach').querySelector('small').textContent = `${n} files: Loop 1 to Loop ${n}, each its own course`;
+  const back = document.activeElement;
   sh.hidden = false; $('exportAll').focus();
-  const close = () => { sh.hidden = true; };
+  const esc = e => { if (e.key === 'Escape') close(); };
+  const close = () => { sh.hidden = true; removeEventListener('keydown', esc); back?.focus?.(); };
+  addEventListener('keydown', esc);
   $('exportAll').onclick = () => { close(); done('all'); };
   $('exportEach').onclick = () => { close(); done('each'); };
   $('exportClose').onclick = close;

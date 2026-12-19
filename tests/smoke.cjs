@@ -47,6 +47,8 @@ const fail = m => { console.error('FAIL:', m); process.exitCode = 1; };
     await p.mouse.up();
     try { await p.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /Undo/.test(b.textContent) && b.offsetParent), null, { timeout: 15000 }); console.log('dragged'); }
     catch { fail('dragging a dot did not redraw the route'); }
+    await p.waitForTimeout(500);
+    if (!(await p.$$eval('.handle', h => h.length))) fail('the dots went away after a drag');
   }
   await p.click('#editDone');
   if (!(await p.isVisible('#panel')) || await p.$$eval('.handle', h => h.length)) fail('Done did not bring the panel back');

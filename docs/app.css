@@ -107,12 +107,12 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 .maplibregl-marker.handle { z-index: 5; }
 /* The Hide / Show button at the top of the panel (Ryan, 12/19: make it overt); it stays in sight as the panel scrolls.
    Folded, the panel is a strip with the button and its first line showing. */
-#fold { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 4px; width: fit-content;
-  margin: -6px auto 8px; padding: 5px 14px 5px 9px; border-radius: 999px; background: var(--slate); color: #fff;
-  font-size: 13px; line-height: 1; border: 0; box-shadow: 0 0 0 6px #fff, 0 2px 8px 6px rgba(255,255,255,.9); cursor: pointer; }
+#fold { display: flex; align-items: center; justify-content: center; gap: 4px; width: fit-content; min-height: 44px;
+  margin: -8px auto 6px; padding: 0 18px 0 12px; border-radius: 999px; background: var(--slate); color: #fff;
+  font-size: 15px; line-height: 1; border: 0; box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; }
 #fold b { font-weight: 600; }
-#fold .ic { width: 18px; height: 18px; fill: #fff; }
-#panel.folded { max-height: 96px; overflow: hidden; cursor: pointer; }
+#fold .ic { width: 20px; height: 20px; fill: #fff; }
+#panel.folded { max-height: 104px; overflow: hidden; cursor: pointer; }
 #panel { transition: max-height .2s ease; }
 
 .colorrow { margin: 6px 0 2px; }
@@ -280,3 +280,13 @@ body.editmode #panel { display: none; }
 }
 #exportSheet .option { display: block; width: 100%; text-align: left; margin: 8px 0 0; }
 #exportSheet .option small { display: block; }
+
+/* Edit bar tap targets: 44 px (design check, 12/19). */
+#editBar .edithead { display: grid; grid-template-columns: auto 1fr auto; }
+#editBar .edithead b { text-align: center; }
+#editBar .textbtn { background: none; color: var(--slate); padding: 0 8px; min-height: 44px; font-weight: 600; margin: 0; }
+#editDone { min-height: 44px; }
+.loopchips button { min-height: 40px; }
+#editBar #pEditRow button.mini { min-height: 40px; padding: 0 14px; font-size: 14px; margin: 0 6px 0 0; }
+.petals button.mini { min-height: 36px; }
+.petals button.mini.move { min-width: 36px; justify-content: center; }

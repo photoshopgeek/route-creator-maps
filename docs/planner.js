@@ -1,7 +1,7 @@
 // Waymark's planner for the web (Ryan, 12/17: "B", the iPhone version): the app's own route engine, compiled to
 // JavaScript, plans loops, out-and-backs and cloverleafs right on the phone from the same map data as the app.
 import * as maplibregl from './flyover/maplibre-gl.mjs';
-import { map, showRoute, dist, decodeRoute } from './app.js';
+import { map, showRoute, dist, decodeRoute, PETAL_COLORS as LOOP_COLORS } from './app.js';
 import { ownPoints, addOwnPoint, removeOwnPoint, allPoints, selectPoint } from './markers.js';
 import { initTour } from './tour.js';
 import { icon } from './icons.js';
@@ -548,11 +548,12 @@ let editLoop = null;
 // Edit mode (Ryan, 12/19): the dots show, drag and take taps only after Edit is tapped, and then the panel goes away
 // and a small bar holds the tools, so on a small phone the map pans without grabbing a dot.
 let editMode = false;
-const LOOP_COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9'];
 const editHome = { parent: null, next: null };
+let editBefore = null; // the routes as they were when Edit was tapped, for Cancel
 function enterEdit(k) {
   const r = routes[chosen]; if (!r || drawing || openSaved) return;
   editMode = true; picked = null; erasing = false;
+  editBefore = { routes, chosen, undo: undoStack.length };
   if (r.petals.length) editLoop = k ?? editLoop ?? 0;
   const box = document.querySelector('.editbox');
   if (!editHome.parent) { editHome.parent = box.parentNode; editHome.next = box.nextSibling; }
@@ -560,25 +561,46 @@ function enterEdit(k) {
   document.body.classList.add('editmode'); $('editBar').hidden = false;
   $('pResStatus').textContent = '';
   showResults();
+  fitEditing();
   $('editDone').focus();
+}
+/** Bring the route, or the loop being edited, into view above the edit bar (design check, 12/19). */
+function fitEditing() {
+  const r = routes[chosen]; if (!r) return;
+  let c = r.coords;
+  if (r.petals.length && editLoop != null) { const st = [0, ...r.petals]; c = c.slice(st[editLoop], (st[editLoop + 1] ?? c.length - 1) + 1); }
+  const b = new maplibregl.LngLatBounds(c[0], c[0]); c.forEach(x => b.extend(x));
+  map.resize(); // the panel just went away: fit to the full-height map, not the old one
+  const wide = matchMedia('(min-width: 900px)').matches, bar = $('editBar').offsetHeight || 140;
+  map.fitBounds(b, { padding: wide ? { top: 80, bottom: 40, left: 40, right: 470 } : { top: 80, bottom: bar + 24, left: 30, right: 70 }, duration: 300, maxZoom: 16 });
+}
+/** Cancel: put the route back as it was before Edit, in the engine too. */
+function cancelEdit() {
+  if (!editBefore) { exitEdit(); return; }
+  routes = editBefore.routes; chosen = editBefore.chosen; undoStack.splice(editBefore.undo);
+  const r = routes[chosen];
+  if (r && r.wp && r.wp.length) ask({ type: 'reroute', index: chosen, lat: s.start[1], lon: s.start[0],
+    points: JSON.stringify(r.wp), shape: r.shape, surfaces: s.surfaces, lit: s.lit, busyOk: s.busyOk });
+  exitEdit();
 }
 function exitEdit(redraw = true) {
   if (!editMode) return;
-  editMode = false; erasing = false; picked = null; editLoop = null;
+  editMode = false; erasing = false; picked = null; editLoop = null; editBefore = null;
   document.body.classList.remove('editmode'); $('editBar').hidden = true;
   editHome.parent.insertBefore(document.querySelector('.editbox'), editHome.next);
   $('pResStatus').textContent = '';
-  if (redraw && !$('pResults').hidden) showResults(); else clearHandles();
+  if (redraw && !$('pResults').hidden) { showResults(); $('pEdit').focus(); } else clearHandles();
 }
 function loopChips() {
   const r = routes[chosen], el = $('editLoops');
   if (!editMode || !r || !r.petals.length) { el.innerHTML = ''; return; }
   el.innerHTML = [0, ...r.petals].map((_, k) => `<button type="button" data-k="${k}" aria-pressed="${k === editLoop}">` +
     `<i style="background:${LOOP_COLORS[k % LOOP_COLORS.length]}"></i>Loop ${k + 1}</button>`).join('');
-  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; editLoop = Number(b.dataset.k); picked = null; $('pResStatus').textContent = ''; showResults(); };
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; editLoop = Number(b.dataset.k); picked = null; $('pResStatus').textContent = ''; showResults(); fitEditing(); };
 }
 $('pEdit').onclick = () => enterEdit();
 $('editDone').onclick = () => exitEdit();
+$('editCancel').onclick = () => cancelEdit();
 addEventListener('keydown', e => { if (e.key === 'Escape' && editMode && $('exportSheet').hidden) exitEdit(); });
 
 async function startArea() {
@@ -628,6 +650,7 @@ $('pGo').onclick = async () => {
     if (!r.routes.length) { status('No route came out of that start. Try moving the pin onto a street or trail, or another distance.'); return; }
     status('');
     routes = r.routes; chosen = 0; editLoop = null;
+    $('panel').scrollTop = 0; // open on the title, stats and actions, not part way down
     showResults();
   } catch (e) {
     console.log(e);
@@ -689,8 +712,8 @@ function showResults() {
   loopChips();
   $('editTitle').textContent = clover ? `Edit loop ${(editLoop ?? 0) + 1}` : 'Edit route';
   if (erasing) $('pResStatus').textContent = 'Eraser on: tap a stretch you don’t want. Tap Eraser again when done.';
-  else if (!editMode && !drawing) { if (!$('pResStatus').textContent) $('pResStatus').textContent = clover ? 'Tap Edit, or a loop card, to reshape a loop.' : 'Tap Edit to move, add or delete points.'; }
-  else if (!drawing && !$('pResStatus').textContent) $('pResStatus').textContent = 'Drag a dot to reshape. Tap the line to add a dot, or a dot to delete it. Press and hold a spot to run through it.';
+  else if (!editMode && !drawing) { if (!$('pResStatus').textContent) $('pResStatus').textContent = clover ? 'Tap Edit, or a loop’s pencil, to reshape a loop.' : 'Tap Edit to move, add or delete points.'; }
+  else if (!drawing && !$('pResStatus').textContent) $('pResStatus').textContent = 'Drag a dot to move it. Tap the line to add one.';
 }
 
 // ---------- Moving, deleting and adding points (as in the app) ----------
@@ -901,11 +924,16 @@ function addNewLoopButtons() {
   [...$('petals').children].forEach((chip, k) => {
     chip.classList.add('pick');
     chip.classList.toggle('sel', k === editLoop);
-    chip.setAttribute('role', 'button');
     chip.onclick = e => {
       if (e.target.closest('button')) return;
       enterEdit(k);
     };
+    // A pencil makes plain that a loop can be edited on its own (Ryan, 12/19: "each loop editable separately").
+    const ed = document.createElement('button');
+    ed.type = 'button'; ed.className = 'mini move'; ed.innerHTML = icon('edit');
+    ed.setAttribute('aria-label', `Edit loop ${k + 1}`); ed.title = 'Edit this loop';
+    ed.onclick = () => enterEdit(k);
+    chip.appendChild(ed);
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'mini'; b.textContent = 'New loop';
     b.onclick = async () => {
