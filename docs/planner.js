@@ -726,13 +726,13 @@ function mileMarkers(show) {
 function drawHandles(r) {
   clearHandles();
   if ((r.wp || []).length) mileMarkers(false);
-  const [sLon, sLat] = r.coords[0];
-  let loop = 0;
+  // A cloverleaf's points on the start (the joins between loops) get no dot, and only the loop being edited shows
+  // its dots. Which loop a point is on comes from where it sits along the line, not from counting the start points
+  // (an edit can add one, which shifted every loop by one: Ryan, 12/19).
+  const at = r.petals.length ? wpIndexes(r) : [], starts = [0, ...r.petals];
+  const loopOf = i => { let k = 0; while (k + 1 < starts.length && at[i] >= starts[k + 1]) k++; return k; };
   (r.wp || []).forEach((w, i) => {
-    // A cloverleaf's points between loops sit on the start: they stay in the list but get no dot. Only the loop
-    // picked below shows its dots.
-    if (r.petals.length && Math.abs(w[0] - sLon) < 0.0005 && Math.abs(w[1] - sLat) < 0.0004) { handles.push(null); loop++; return; }
-    if (r.petals.length && loop !== editLoop) { handles.push(null); return; }
+    if (r.petals.length && (dist(w, r.coords[0]) < 25 || loopOf(i) !== editLoop)) { handles.push(null); return; }
     const el = document.createElement('div');
     el.className = 'handle'; el.title = `Point ${i + 1}`;
     const h = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(w).addTo(map);
