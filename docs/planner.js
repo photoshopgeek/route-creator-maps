@@ -572,7 +572,7 @@ function fitEditing() {
   const b = new maplibregl.LngLatBounds(c[0], c[0]); c.forEach(x => b.extend(x));
   map.resize(); // the panel just went away: fit to the full-height map, not the old one
   const wide = matchMedia('(min-width: 900px)').matches, bar = $('editBar').offsetHeight || 140;
-  map.fitBounds(b, { padding: wide ? { top: 80, bottom: 40, left: 40, right: 470 } : { top: 80, bottom: bar + 24, left: 30, right: 70 }, duration: 300, maxZoom: 16 });
+  map.fitBounds(b, { padding: wide ? { top: 80, bottom: 40, left: 40, right: 530 } : { top: 80, bottom: bar + 24, left: 30, right: 70 }, duration: 300, maxZoom: 16 });
 }
 /** Cancel: put the route back as it was before Edit, in the engine too. */
 function cancelEdit() {

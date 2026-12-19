@@ -25,17 +25,31 @@ export const map = new maplibregl.Map({
 new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
 {
   const panel = document.getElementById('panel'), fold = document.getElementById('fold');
-  // A labelled Hide / Show button, so folding the panel is plain to see (Ryan, 12/19: "more visible and overt").
+  // A round button just above the panel's top right, like the map buttons, to fold it (Ryan, 12/19: "just a circle
+  // with an arrow"); it rides up and down with the panel's top edge.
   const set = folded => {
     panel.classList.toggle('folded', folded);
     if (folded) panel.scrollTop = 0; // the strip shows the top of the panel, not wherever it was scrolled to
     fold.setAttribute('aria-expanded', String(!folded));
     fold.setAttribute('aria-label', folded ? 'Show the panel' : 'Hide the panel');
-    fold.querySelector('.ic-slot').innerHTML = icon(folded ? 'up' : 'down');
-    fold.querySelector('b').textContent = folded ? 'Show' : 'Hide';
+    fold.title = folded ? 'Show the panel' : 'Hide the panel';
+    fold.innerHTML = icon(folded ? 'up' : 'down');
   };
   set(false);
-  fold.onclick = () => set(!panel.classList.contains('folded'));
+  const place = () => {
+    const r = panel.getBoundingClientRect();
+    fold.hidden = !r.height;
+    fold.style.bottom = `${innerHeight - r.top + 12}px`;
+    // Never on top of the map buttons or the grade key: if the panel rides up that high, it goes to the left.
+    fold.classList.remove('left');
+    const f = fold.getBoundingClientRect(), col = document.getElementById('fabs').getBoundingClientRect();
+    if (!fold.hidden && f.left < col.right && f.right > col.left && f.top < col.bottom + 8) fold.classList.add('left');
+  };
+  new ResizeObserver(place).observe(panel);
+  new ResizeObserver(place).observe(document.getElementById('fabs')); // the grade key comes and goes
+  addEventListener('resize', place);
+  panel.addEventListener('transitionend', place);
+  fold.onclick = () => { set(!panel.classList.contains('folded')); requestAnimationFrame(place); };
   // Tapping the strip itself opens it again.
   panel.addEventListener('click', e => { if (panel.classList.contains('folded') && e.target !== fold && !fold.contains(e.target)) { e.preventDefault(); e.stopPropagation(); set(false); } }, true);
 }
@@ -303,7 +317,7 @@ export function showRoute(route) {
     const b = new maplibregl.LngLatBounds(coords[0], coords[0]); coords.forEach(c => b.extend(c));
     // On a wide screen the panel is a card on the right: keep the route clear of it.
     const wide = matchMedia('(min-width: 900px)').matches;
-    map.fitBounds(b, { padding: wide ? { top: 80, bottom: 40, left: 40, right: 470 } : { top: 76, bottom: 24, left: 24, right: 68 }, duration: 0 });
+    map.fitBounds(b, { padding: wide ? { top: 80, bottom: 40, left: 40, right: 530 } : { top: 76, bottom: 24, left: 24, right: 68 }, duration: 0 });
   };
   if (map.isStyleLoaded()) add(); else map.once('load', add);
 
