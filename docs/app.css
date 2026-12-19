@@ -1,4 +1,4 @@
-:root { --slate: #2F4F4F; --accent: #AD0C02; --accent-btn: #AD0C02; --green: #3B7D2A; --bg: #f6f7f7; --ink: #1b2426; --muted: #5d6b6d; }
+:root { --slate: #2F4F4F; --accent: #AD0C02; --accent-btn: #AD0C02; --bg: #f6f7f7; --ink: #1b2426; --muted: #5d6b6d; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
 body { display: flex; flex-direction: column; }
@@ -238,15 +238,16 @@ button.mini .ic { width: 16px; height: 16px; }
 @media (min-width: 900px) { .actbar { mask-image: none; -webkit-mask-image: none; flex-wrap: wrap; } }
 @media (min-width: 900px) { .actbar { flex-wrap: nowrap; padding-right: 0; justify-content: space-between; } .act { min-width: 0; flex: 1 1 0; padding: 0; } }
 .restitle { font-size: 16px; margin: 0; }
-/* F3 colours by default (Ryan, 12/18): slate bar and map buttons, F3 red for actions and the route, F3 green for what's picked. */
+/* F3 colours by default (Ryan, 12/18): slate bar and map buttons, F3 red for actions, the route and what's picked
+   (no green: Ryan, 12/19; his F3 work is red, black and gray). */
 .searchpill, .fab { background: var(--slate); color: #fff; }
 .searchpill .home { color: #fff; }
 .searchpill .iconbtn { color: #fff; }
 .searchpill .iconbtn:hover, .fab:hover { background: #3A5E5E; }
-.fab[aria-expanded="true"] { color: #fff; background: var(--green); }
+.fab[aria-expanded="true"] { color: #fff; background: var(--accent); }
 #compass .ic { fill: #ff8a80; }
-.tile[aria-pressed="true"] { color: var(--green); }
-.tile[aria-pressed="true"] .thumb { border-color: var(--green); }
+.tile[aria-pressed="true"] { color: var(--accent); }
+.tile[aria-pressed="true"] .thumb { border-color: var(--accent); }
 .searchpill .logo { box-shadow: 0 0 0 1.5px rgba(255,255,255,.4); }
 /* The grade key, upright under the map buttons (Ryan, 12/18). */
 #legend.vert { position: static; flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 3px; width: 48px; max-width: none;
@@ -290,7 +291,7 @@ body.editmode #panel { display: none; }
 #editBar #pEditRow button.mini { min-height: 40px; padding: 0 14px; font-size: 14px; margin: 0 6px 0 0; }
 .petals button.mini { min-height: 36px; }
 .petals button.mini.move { min-width: 36px; justify-content: center; }
-/* The fold button stays slate open or shut (not the green of an open sheet). */
+/* The fold button stays slate open or shut (not the red of an open sheet). */
 #fold, #fold[aria-expanded="true"] { background: var(--slate); color: #fff; }
 @media (min-width: 900px) { #fold { right: 72px; } /* the card sits left of the map buttons, so neither covers the other */ }
 /* If the grade key would meet it, it moves to the left (app.js place()). */
