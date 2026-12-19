@@ -9,7 +9,7 @@ const fail = m => { console.error('FAIL:', m); process.exitCode = 1; };
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
-  await ctx.addInitScript(() => { localStorage.setItem('waymark.toured', '1'); localStorage.setItem('waymark.runsShown', '0'); });
+  await ctx.addInitScript(() => { localStorage.setItem('waymark.toured', '1'); localStorage.setItem('waymark.runsShown', '0'); localStorage.setItem('waymark.stats', '0'); }); // tests never count as use
   // The map style and the group server are outside this test: a plain background and no group.
   await ctx.route(/openfreemap/, r => /styles/.test(r.request().url())
     ? r.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eee' } }] }) })

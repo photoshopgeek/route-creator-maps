@@ -330,3 +330,6 @@ html[data-mode="dark"] .optsbtn, html[data-mode="dark"] .optsbtn * { color: var(
 html[data-mode="dark"] .optsbtn .ic { fill: var(--ink); }
 html[data-mode="dark"] .searchpill, html[data-mode="dark"] .fab, html[data-mode="dark"] #fold, html[data-mode="dark"] #legend.vert { box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 2px 8px rgba(0,0,0,.5); }
 html[data-mode="dark"] #panel a, html[data-mode="dark"] #side a { color: #9fd3d3; }
+.statsrow { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; margin: 12px 0 4px; font-size: 15px; }
+.statsrow input { width: 18px; height: 18px; accent-color: var(--accent); }
+.statsrow small { grid-column: 2; color: var(--muted); font-size: 12px; }

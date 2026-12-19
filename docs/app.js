@@ -4,6 +4,7 @@ import * as maplibregl from './flyover/maplibre-gl.mjs';
 import { fitCourse, gpx, TURN_SAY } from './fit.js';
 import { initMarkers } from './markers.js';
 import { icon, paintIcons } from './icons.js';
+import { tally, statsOn, setStats } from './stats.js';
 paintIcons();
 
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
@@ -80,6 +81,8 @@ new ResizeObserver(() => map.resize()).observe(document.getElementById('map'));
       return { ...next, sources, layers };
     } });
   };
+  const st = document.getElementById('statsOn');
+  st.checked = statsOn(); st.onchange = () => setStats(st.checked);
   document.getElementById('modeSeg').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     localStorage.setItem('waymark.mode', b.dataset.v); apply();
@@ -387,13 +390,14 @@ export function showRoute(route) {
     };
   };
   const exportAs = kind => {
+    tally(kind);
     const f = files(kind);
     if (starts.length < 2) { saveFiles(f.all()); return; }
     exportChoice(kind === 'gpx' ? 'Export GPX' : 'Export to Garmin', starts.length, which => saveFiles(f[which]()));
   };
   $('gpx').onclick = () => exportAs('gpx');
   $('fit').onclick = () => exportAs('fit');
-  $('fly').onclick = () => openFlyover(route);
+  $('fly').onclick = () => { tally('flyover'); openFlyover(route); };
 }
 
 function escapeHtml(s) { return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -464,6 +468,7 @@ async function fromHash() {
   if (!m) return false;
   try {
     showRoute(await decodeRoute(m[1]));
+    tally('link');
     return true;
   } catch (e) {
     console.log(e);

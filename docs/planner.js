@@ -5,6 +5,7 @@ import { map, showRoute, dist, decodeRoute, PETAL_COLORS as LOOP_COLORS } from '
 import { ownPoints, addOwnPoint, removeOwnPoint, allPoints, selectPoint } from './markers.js';
 import { initTour } from './tour.js';
 import { icon } from './icons.js';
+import { tally } from './stats.js';
 
 const $ = id => document.getElementById(id);
 const MILE = 1609.344;
@@ -216,6 +217,7 @@ $('pMine').onchange = () => { s.mine = $('pMine').checked; keep(); runsPref(); }
 $('pRunsAdd').onclick = () => $('pRunsFile').click();
 $('pRunsFile').onchange = async () => {
   const files = [...$('pRunsFile').files]; $('pRunsFile').value = '';
+  if (files.length) tally('import');
   if (!files.length) return;
   $('pRunsAdd').disabled = true; $('pRunsInfo').textContent = 'Reading your runs…';
   try {
@@ -552,6 +554,7 @@ const editHome = { parent: null, next: null };
 let editBefore = null; // the routes as they were when Edit was tapped, for Cancel
 function enterEdit(k) {
   const r = routes[chosen]; if (!r || drawing || openSaved) return;
+  tally('edit');
   editMode = true; picked = null; erasing = false;
   editBefore = { routes, chosen, undo: undoStack.length };
   if (r.petals.length) editLoop = k ?? editLoop ?? 0;
@@ -634,6 +637,7 @@ async function loadArea(area) {
 }
 
 $('pGo').onclick = async () => {
+  tally(s.shape === 'CLOVERLEAF' ? 'clover' : 'plan');
   const area = await startArea();
   if (!area) return;
   exitEdit(false); drawing = false; undoStack = []; erasing = false;
@@ -903,6 +907,7 @@ async function edit(wp, shape, maxMeters) {
 }
 
 $('pDraw').onclick = async () => {
+  tally('draw');
   const area = await startArea();
   if (!area) return;
   $('pDraw').disabled = true;
@@ -965,6 +970,7 @@ function addNewLoopButtons() {
 }
 
 $('pRev').onclick = async () => {
+  tally('reverse');
   const r = await ask({ type: 'reverse', index: chosen });
   routes = r.routes; showResults();
 };
@@ -1028,6 +1034,7 @@ async function shareLink(r, title) {
   return `${location.origin}${location.pathname}#r=${b64}`;
 }
 $('pShare').onclick = async () => {
+  tally('share');
   const r = routes[chosen], title = openSaved ? openSaved.name : name(r);
   const url = openSaved ? `${location.origin}${location.pathname}#r=${openSaved.hash}` : await shareLink(r, title);
   try {
@@ -1074,6 +1081,7 @@ $('pSaved').onclick = async e => {
   showRoute(route);
 };
 $('pSaveRoute').onclick = async () => {
+  tally('save');
   const r = routes[chosen];
   const n = (prompt('Name this route', name(r)) || '').trim();
   if (!n) return;
