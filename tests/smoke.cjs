@@ -32,8 +32,12 @@ const fail = m => { console.error('FAIL:', m); process.exitCode = 1; };
   if (n < 1) fail('no route options');
   console.log('planned', n, 'options');
 
-  // 2. Drag a dot: the route redraws and Undo shows.
+  // 2. No dots until Edit; then the panel goes and the edit bar shows. Drag a dot: the route redraws and Undo shows.
   await p.waitForTimeout(1000);
+  if (await p.$$eval('.handle', h => h.length)) fail('edit dots show before Edit');
+  await p.click('#pEdit');
+  await p.waitForSelector('#editBar:not([hidden])');
+  if (await p.isVisible('#panel')) fail('panel still shows in edit mode');
   const dots = await p.$$eval('.handle', hs => hs.map(h => { const r = h.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }).filter(([x, y]) => x > 100 && x < 900 && y > 100 && y < 800));
   if (!dots.length) fail('no edit dots');
   else {
@@ -44,6 +48,8 @@ const fail = m => { console.error('FAIL:', m); process.exitCode = 1; };
     try { await p.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /Undo/.test(b.textContent) && b.offsetParent), null, { timeout: 15000 }); console.log('dragged'); }
     catch { fail('dragging a dot did not redraw the route'); }
   }
+  await p.click('#editDone');
+  if (!(await p.isVisible('#panel')) || await p.$$eval('.handle', h => h.length)) fail('Done did not bring the panel back');
 
   // 3. A share link opens in the viewer.
   const enc = v => { v = v < 0 ? ~(v << 1) : v << 1; let s = ''; while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); };

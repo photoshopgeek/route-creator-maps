@@ -43,9 +43,19 @@
   <input type="checkbox" id="layHeat" hidden>
   <label class="slide">Heatmap strength <input type="range" id="layAlpha" min="20" max="100" step="5" value="70"></label>
 </div>
+<div id="exportSheet" class="sheet" role="dialog" aria-label="Export" hidden>
+  <div class="sheethead"><b id="exportTitle">Export</b><button type="button" id="exportClose" class="iconbtn" aria-label="Close" data-icon="close"></button></div>
+  <button type="button" class="option" id="exportAll"><b>All loops in one file</b><small>One course, start to finish</small></button>
+  <button type="button" class="option" id="exportEach"><b>Each loop as its own file</b><small></small></button>
+</div>
+<div id="editBar" role="region" aria-label="Edit the route" hidden>
+  <div class="edithead"><b id="editTitle">Edit route</b><button type="button" id="editDone" class="main">Done</button></div>
+  <div id="editLoops" class="loopchips"></div>
+  <div id="editSlot"></div>
+</div>
 <div id="map"></div>
 <main id="panel" tabindex="-1">
-  <button type="button" id="fold" aria-label="Fold the panel down" aria-expanded="true"><span></span></button>
+  <button type="button" id="fold" aria-label="Hide the panel" aria-expanded="true"><span class="ic-slot"></span><b>Hide</b></button>
   <div id="planner" hidden></div>
   <div id="viewer" hidden>
     <h1 id="name">Route</h1>

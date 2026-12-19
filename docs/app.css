@@ -105,12 +105,14 @@ button.mini.danger { background: #D32F2F; color: #fff; }
 .petals div.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
 /* Edit dots sit above the start-point pins, so a dot near a pin can still be dragged. */
 .maplibregl-marker.handle { z-index: 5; }
-/* The fold handle at the top of the panel; folded, the panel is a strip with its first line showing. */
-#fold { display: block; margin: -14px auto 0; padding: 14px 40px; background: none; border-radius: 12px; }
-#fold span { display: block; width: 38px; height: 5px; border-radius: 3px; background: #c5cdcd; position: relative; }
-#fold span::after { content: '⌄'; position: absolute; left: 50%; top: -15px; transform: translateX(-50%); color: var(--muted); font-size: 16px; display: none; }
-#panel.folded { max-height: 78px; overflow: hidden; cursor: pointer; }
-#panel.folded #fold span::after { content: '⌃'; display: block; top: -14px; }
+/* The Hide / Show button at the top of the panel (Ryan, 12/19: make it overt); it stays in sight as the panel scrolls.
+   Folded, the panel is a strip with the button and its first line showing. */
+#fold { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 4px; width: fit-content;
+  margin: -6px auto 8px; padding: 5px 14px 5px 9px; border-radius: 999px; background: var(--slate); color: #fff;
+  font-size: 13px; line-height: 1; border: 0; box-shadow: 0 0 0 6px #fff, 0 2px 8px 6px rgba(255,255,255,.9); cursor: pointer; }
+#fold b { font-weight: 600; }
+#fold .ic { width: 18px; height: 18px; fill: #fff; }
+#panel.folded { max-height: 96px; overflow: hidden; cursor: pointer; }
 #panel { transition: max-height .2s ease; }
 
 .colorrow { margin: 6px 0 2px; }
@@ -255,3 +257,26 @@ button.mini .ic { width: 16px; height: 16px; }
 #legend.vert span { font-weight: 600; }
 #legend.vert i { display: block; width: 8px; height: 120px; border-radius: 4px; }
 .petals button.mini.move { padding: 3px 4px; margin-left: 4px; } .petals button.mini.move .ic { width: 18px; height: 18px; }
+
+/* Edit mode (Ryan, 12/19): the panel goes away and a small bar holds the edit tools, so the map pans freely
+   until he taps Edit. */
+body.editmode #panel { display: none; }
+#editBar { position: fixed; z-index: 30; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom));
+  background: #fff; border-radius: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.25); padding: 10px 14px 10px; }
+#editBar .edithead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#editBar .edithead b { font-size: 16px; }
+#editDone { margin: 0; padding: 8px 22px; border-radius: 999px; }
+#editBar .editbox { margin: 4px 0 0; }
+#editBar #pResStatus { margin: 4px 0; }
+.loopchips { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 0; }
+.loopchips:empty { display: none; }
+.loopchips button { margin: 0; padding: 6px 12px; border-radius: 999px; background: #eef2f2; color: var(--ink, #1b2426);
+  border: 2px solid transparent; font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.loopchips button i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.loopchips button[aria-pressed=true] { border-color: var(--accent); background: #fff; font-weight: 600; }
+@media (min-width: 900px) {
+  #editBar { left: auto; right: 16px; bottom: 16px; width: 420px; box-sizing: border-box; }
+  #exportSheet { top: auto; bottom: 16px; right: 16px; width: 420px; }
+}
+#exportSheet .option { display: block; width: 100%; text-align: left; margin: 8px 0 0; }
+#exportSheet .option small { display: block; }

@@ -89,7 +89,7 @@ $('planner').innerHTML = `
   </div>
   <div id="pOptions" class="options"></div>
   <div class="editbox"><p id="pResStatus" class="hint" aria-live="polite"></p><div id="pEditRow" class="minirow"></div></div>
-  <div class="actbar" id="pActions"><button type="button" id="pSaveRoute" class="act main">${icon('save')}<span>Save</span></button><button type="button" id="pShare" class="act">${icon('share')}<span>Share</span></button><button type="button" id="pRev" class="act">${icon('reverse')}<span>Reverse</span></button><button type="button" id="pDelRoute" class="act" hidden>${icon('delete')}<span>Delete</span></button></div>
+  <div class="actbar" id="pActions"><button type="button" id="pSaveRoute" class="act main">${icon('save')}<span>Save</span></button><button type="button" id="pEdit" class="act">${icon('edit')}<span>Edit</span></button><button type="button" id="pShare" class="act">${icon('share')}<span>Share</span></button><button type="button" id="pRev" class="act">${icon('reverse')}<span>Reverse</span></button><button type="button" id="pDelRoute" class="act" hidden>${icon('delete')}<span>Delete</span></button></div>
 </div>`;
 $('planner').hidden = false;
 // Options and saved routes live in the side panel (Ryan, 12/18: the bottom panel was too busy).
@@ -444,7 +444,7 @@ function nearestOnLine(r, P) {
 
 function canAdd() {
   const r = routes[chosen];
-  return !drawing && !openSaved && $('pForm').hidden && !$('pResults').hidden && r && r.wp && r.wp.length > 0 && !editing;
+  return editMode && !drawing && !openSaved && $('pForm').hidden && !$('pResults').hidden && r && r.wp && r.wp.length > 0 && !editing;
 }
 
 /** Where along the route each waypoint sits (index into coords), in order. */
@@ -545,6 +545,41 @@ async function areaFor([lon, lat]) {
 let routes = [], chosen = 0, lastArgs = null, drawing = false, undoStack = [], picked = null, handles = [];
 // The cloverleaf loop whose points are shown for editing (Ryan, 12/17: "select a particular route below and it show edit points").
 let editLoop = null;
+// Edit mode (Ryan, 12/19): the dots show, drag and take taps only after Edit is tapped, and then the panel goes away
+// and a small bar holds the tools, so on a small phone the map pans without grabbing a dot.
+let editMode = false;
+const LOOP_COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9'];
+const editHome = { parent: null, next: null };
+function enterEdit(k) {
+  const r = routes[chosen]; if (!r || drawing || openSaved) return;
+  editMode = true; picked = null; erasing = false;
+  if (r.petals.length) editLoop = k ?? editLoop ?? 0;
+  const box = document.querySelector('.editbox');
+  if (!editHome.parent) { editHome.parent = box.parentNode; editHome.next = box.nextSibling; }
+  $('editSlot').append(box);
+  document.body.classList.add('editmode'); $('editBar').hidden = false;
+  $('pResStatus').textContent = '';
+  showResults();
+  $('editDone').focus();
+}
+function exitEdit(redraw = true) {
+  if (!editMode) return;
+  editMode = false; erasing = false; picked = null; editLoop = null;
+  document.body.classList.remove('editmode'); $('editBar').hidden = true;
+  editHome.parent.insertBefore(document.querySelector('.editbox'), editHome.next);
+  $('pResStatus').textContent = '';
+  if (redraw && !$('pResults').hidden) showResults(); else clearHandles();
+}
+function loopChips() {
+  const r = routes[chosen], el = $('editLoops');
+  if (!editMode || !r || !r.petals.length) { el.innerHTML = ''; return; }
+  el.innerHTML = [0, ...r.petals].map((_, k) => `<button type="button" data-k="${k}" aria-pressed="${k === editLoop}">` +
+    `<i style="background:${LOOP_COLORS[k % LOOP_COLORS.length]}"></i>Loop ${k + 1}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; editLoop = Number(b.dataset.k); picked = null; $('pResStatus').textContent = ''; showResults(); };
+}
+$('pEdit').onclick = () => enterEdit();
+$('editDone').onclick = () => exitEdit();
+addEventListener('keydown', e => { if (e.key === 'Escape' && editMode && $('exportSheet').hidden) exitEdit(); });
 
 async function startArea() {
   if (!s.start) { status('First tap the map where you’ll start.'); return null; }
@@ -579,7 +614,7 @@ async function loadArea(area) {
 $('pGo').onclick = async () => {
   const area = await startArea();
   if (!area) return;
-  drawing = false; undoStack = []; erasing = false;
+  exitEdit(false); drawing = false; undoStack = []; erasing = false;
   $('pGo').disabled = true;
   try {
     await loadArea(area);
@@ -601,7 +636,7 @@ $('pGo').onclick = async () => {
 };
 
 $('pBack').onclick = () => {
-  openSaved = null; drawing = false; clearHandles();
+  exitEdit(false); openSaved = null; drawing = false; clearHandles();
   $('pResults').hidden = true; $('pForm').hidden = false; $('viewer').hidden = true;
   for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id); $('legend').hidden = true;
   if (!s.startName) pin.addTo(map); refresh();
@@ -640,7 +675,7 @@ function showResults() {
   if (!r) { // drawing, nothing yet
     $('viewer').hidden = true; clearHandles();
     for (const id of ['route-casing', 'route-line', 'miles-dot', 'miles-label', 'start-dot']) if (map.getLayer(id)) map.removeLayer(id); $('legend').hidden = true;
-    for (const x of ['pRev', 'pSaveRoute', 'pShare']) $(x).hidden = true;
+    for (const x of ['pRev', 'pSaveRoute', 'pShare', 'pEdit']) $(x).hidden = true;
     return;
   }
   $('pShare').hidden = false;
@@ -649,10 +684,13 @@ function showResults() {
   showRoute({ name: name(r), color: COLOR, shape: r.shape, coords: r.coords, ele: r.ele, turns: r.turns, petals: r.petals, way: r.way });
   if (view) map.jumpTo(view); // editing: don't jump the map around under his finger
   if (clover) addNewLoopButtons();
-  drawHandles(r);
+  $('pEdit').hidden = drawing;
+  if (drawing || editMode) drawHandles(r); else clearHandles();
+  loopChips();
+  $('editTitle').textContent = clover ? `Edit loop ${(editLoop ?? 0) + 1}` : 'Edit route';
   if (erasing) $('pResStatus').textContent = 'Eraser on: tap a stretch you don’t want. Tap Eraser again when done.';
-  else if (clover && editLoop == null) $('pResStatus').textContent = 'Tap a loop card to drag or delete its points.';
-  else if (!drawing && !erasing && !$('pResStatus').textContent) $('pResStatus').textContent = 'Drag a dot to reshape the route. Tap the line to add a dot, or a dot to delete it.';
+  else if (!editMode && !drawing) { if (!$('pResStatus').textContent) $('pResStatus').textContent = clover ? 'Tap Edit, or a loop card, to reshape a loop.' : 'Tap Edit to move, add or delete points.'; }
+  else if (!drawing && !$('pResStatus').textContent) $('pResStatus').textContent = 'Drag a dot to reshape. Tap the line to add a dot, or a dot to delete it. Press and hold a spot to run through it.';
 }
 
 // ---------- Moving, deleting and adding points (as in the app) ----------
@@ -788,7 +826,7 @@ function editRow() {
   $('pEditRow').innerHTML = (picked != null ? `<button type="button" class="mini danger" id="pDelPt">Delete this point</button>` : '') +
     (undoStack.length ? `<button type="button" class="mini" id="pUndo">${icon('undo')} Undo</button>` : '') +
     (drawing && routes.length ? '<button type="button" class="mini" id="pClear">Clear</button>' : '') +
-    (routes[chosen]?.wp?.length && !openSaved ? `<button type="button" class="mini${erasing ? ' on' : ''}" id="pErase" aria-pressed="${erasing}">${icon('eraser')} Eraser${erasing ? ' on' : ''}</button>` : '');
+    (routes[chosen]?.wp?.length && !openSaved && (editMode || drawing) ? `<button type="button" class="mini${erasing ? ' on' : ''}" id="pErase" aria-pressed="${erasing}">${icon('eraser')} Eraser${erasing ? ' on' : ''}</button>` : '');
   if ($('pErase')) $('pErase').onclick = () => {
     erasing = !erasing; picked = null; editRow();
     $('pResStatus').textContent = erasing ? 'Eraser on: tap a stretch you don’t want (a spur, a detour) and the point that pulls the route there goes. Tap Eraser again when done.' : '';
@@ -847,7 +885,7 @@ $('pDraw').onclick = async () => {
   $('pDraw').disabled = true;
   try { await loadArea(area); status(''); } catch (e) { status(`Something went wrong: ${e.message}`); return; }
   finally { $('pDraw').disabled = false; }
-  drawing = true; routes = []; chosen = 0; undoStack = []; erasing = false;
+  exitEdit(false); drawing = true; routes = []; chosen = 0; undoStack = []; erasing = false;
   showResults();
   $('pResStatus').textContent = 'Tap the map for your first point.';
 };
@@ -866,10 +904,7 @@ function addNewLoopButtons() {
     chip.setAttribute('role', 'button');
     chip.onclick = e => {
       if (e.target.closest('button')) return;
-      editLoop = editLoop === k ? null : k; picked = null;
-      [...$('petals').children].forEach((c, j) => c.classList.toggle('sel', j === editLoop));
-      drawHandles(routes[chosen]); editRow();
-      $('pResStatus').textContent = editLoop == null ? '' : `Drag loop ${k + 1}’s dots to reshape it, or tap one to delete it.`;
+      enterEdit(k);
     };
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'mini'; b.textContent = 'New loop';
@@ -1004,10 +1039,10 @@ $('pSaved').onclick = async e => {
   openSaved = r;
   const route = await decodeRoute(r.hash);
   route.name = r.name;
-  drawing = false; clearHandles(); $('pDrawBar').hidden = true; $('pEditRow').innerHTML = '';
+  exitEdit(false); drawing = false; clearHandles(); $('pDrawBar').hidden = true; $('pEditRow').innerHTML = '';
   $('pForm').hidden = true; $('pResults').hidden = false; pin.remove();
   $('pResTitle').textContent = 'Saved route'; $('pOptions').innerHTML = '';
-  $('pResStatus').textContent = ''; $('pRev').hidden = true; $('pSaveRoute').hidden = true; $('pDelRoute').hidden = false;
+  $('pResStatus').textContent = ''; $('pRev').hidden = true; $('pSaveRoute').hidden = true; $('pEdit').hidden = true; $('pDelRoute').hidden = false;
   showRoute(route);
 };
 $('pSaveRoute').onclick = async () => {
