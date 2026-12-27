@@ -227,8 +227,25 @@ const legendBox = document.createElement('div');
 legendBox.id = 'legend'; legendBox.hidden = true;
 map.getContainer().appendChild(legendBox);
 
-/** Each point's grade in percent, over about 60 m around it (the app's Elevation.grades). */
-function grades(ele, along, span = 60) {
+/**
+ * The line the hills are read on: every ~10 m when the planner sent it (he: heights, ha: where each route point falls
+ * in them, Ryan 12/27: finer hills), else the route's own points (saved and shared links).
+ */
+function hillLine(route) {
+  if (route.hill) return route.hill;
+  const { coords, along } = route;
+  if (!(route.he && route.ha && route.ha.length === coords.length)) return (route.hill = { coords, along, ele: route.ele });
+  const c = [], a = [];
+  for (let i = 0; i < coords.length - 1; i++) {
+    const k = route.ha[i + 1] - route.ha[i], [x0, y0] = coords[i], [x1, y1] = coords[i + 1];
+    for (let j = 0; j < k; j++) { c.push([x0 + (x1 - x0) * j / k, y0 + (y1 - y0) * j / k]); a.push(along[i] + (along[i + 1] - along[i]) * j / k); }
+  }
+  c.push(coords[coords.length - 1]); a.push(along[along.length - 1]);
+  return (route.hill = c.length === route.he.length ? { coords: c, along: a, ele: route.he } : { coords, along, ele: route.ele });
+}
+
+/** Each point's grade in percent, over about 30 m around it (the app's Elevation.grades). */
+function grades(ele, along, span = 30) {
   const n = ele.length, out = new Array(n).fill(0);
   let a = 0, b = 0;
   for (let i = 0; i < n; i++) {
@@ -244,8 +261,8 @@ function grades(ele, along, span = 60) {
 function segColors(route) {
   const n = route.coords.length - 1;
   if (colorBy === 'HILLS' && route.ele && route.ele.length === n + 1) {
-    const g = grades(route.ele, route.along);
-    return Array.from({ length: n }, (_, i) => { const a = Math.abs((g[i] + g[i + 1]) / 2); return gradeColor(a); });
+    const h = hillLine(route), g = grades(h.ele, h.along);
+    return Array.from({ length: h.coords.length - 1 }, (_, i) => { const a = Math.abs((g[i] + g[i + 1]) / 2); return gradeColor(a); });
   }
   if (colorBy === 'WAY' && route.way && route.way.length >= n) return Array.from({ length: n }, (_, i) => WAY_COLORS[route.way[i]] || WAY_COLORS[2]);
   return null;
@@ -256,10 +273,11 @@ function lineFeatures(route, starts, pieces) {
   if (!cols) return pieces.map((p, k) => ({ type: 'Feature', properties: {
     color: starts.length > 1 ? PETAL_COLORS[k % PETAL_COLORS.length] : route.color }, geometry: { type: 'LineString', coordinates: p } }));
   const out = [];
+  const line = cols.length === route.coords.length - 1 ? route.coords : hillLine(route).coords;
   let from = 0;
   for (let i = 1; i <= cols.length; i++) {
     if (i === cols.length || cols[i] !== cols[from]) {
-      out.push({ type: 'Feature', properties: { color: cols[from] }, geometry: { type: 'LineString', coordinates: route.coords.slice(from, i + 1) } });
+      out.push({ type: 'Feature', properties: { color: cols[from] }, geometry: { type: 'LineString', coordinates: line.slice(from, i + 1) } });
       from = i;
     }
   }
@@ -298,7 +316,7 @@ export function showRoute(route) {
   const { coords } = route;
   const along = [0];
   for (let i = 1; i < coords.length; i++) along.push(along[i - 1] + dist(coords[i - 1], coords[i]));
-  route.along = along;
+  route.along = along; route.hill = null;
   const total = along[along.length - 1];
   document.title = `${route.name} · Waymark`;
   $('viewer').hidden = false; $('empty').hidden = true;
@@ -306,7 +324,8 @@ export function showRoute(route) {
   $('miles').textContent = (total / MILE).toFixed(2);
 
   let climb = null;
-  if (route.ele) { climb = 0; for (let i = 1; i < route.ele.length; i++) climb += Math.max(0, route.ele[i] - route.ele[i - 1]); }
+  if (route.climb != null) climb = route.climb;
+  else if (route.ele) { climb = 0; for (let i = 1; i < route.ele.length; i++) climb += Math.max(0, route.ele[i] - route.ele[i - 1]); }
   $('climb').textContent = climb == null ? '–' : Math.round(climb * FEET);
 
   // Cloverleaf loops, each its own colour and miles.
@@ -406,7 +425,7 @@ function drawChart(route) {
   const svg = $('chart');
   if (!route.ele || route.ele.length < 2) { svg.style.display = 'none'; return; }
   svg.style.display = '';
-  const { ele, along } = route, total = along[along.length - 1];
+  const { ele, along } = hillLine(route), total = along[along.length - 1];
   const lo = Math.min(...ele), hi = Math.max(...ele), span = Math.max(hi - lo, 8);
   const pts = ele.map((e, i) => `${(300 * along[i] / total).toFixed(1)},${(58 - 54 * (e - lo) / span).toFixed(1)}`);
   svg.innerHTML = `<polygon points="0,60 ${pts.join(' ')} 300,60" fill="${route.color}" fill-opacity=".25"/>` +

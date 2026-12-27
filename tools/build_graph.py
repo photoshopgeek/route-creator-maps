@@ -34,6 +34,7 @@ FLAG_LIT = 4
 FLAG_DEADEND = 8  # off the graph's 2-core: a cul-de-sac, a spur trail, a lot (Ryan, 12/17: no juts)
 FLAG_LOT = 16     # a parking aisle: kept (a trailhead may be reached through one) but costly
 FLAG_PRIVATE = 32  # a private street or path: a gated neighbourhood (Ryan, 12/17), runnable but not filler
+FLAG_BRIDGE = 64  # on a bridge: the hills profile goes straight across, not down to the creek (Ryan, 12/27)
 # Gated neighbourhoods are mapped access=private; the people who live there run on them, so those stay in.
 PRIVATE_OK = {"residential", "living_street", "unclassified", "footway", "path", "pedestrian", "cycleway"}
 DROP_SERVICE = {"driveway", "drive-through", "drive_through", "emergency_access"}
@@ -196,6 +197,8 @@ class Ways(osmium.SimpleHandler):
             flags |= FLAG_LOT
         if w.tags.get("access") in NO and w.tags.get("foot") not in ("yes", "designated", "permissive"):
             flags |= FLAG_PRIVATE
+        if w.tags.get("bridge", "no") not in ("no", "0", "false"):
+            flags |= FLAG_BRIDGE
         name = w.tags.get("name") or ""
         if name in DEBUG_NAMES:
             print("way", w.id, cls, dict(w.tags))

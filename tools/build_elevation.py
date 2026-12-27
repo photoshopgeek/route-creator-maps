@@ -3,9 +3,13 @@
 Reads the free AWS Terrain Tiles (Terrarium PNGs, open data on S3) for the area and writes a plain grid
 the phone samples along a route:
 
-    magic "RCE1", int32 version=1, int32 rows, int32 cols,
+    magic "RCE1", int32 version=2, int32 rows, int32 cols,
     float64 south, west, step_lat, step_lon,
     int16 decimetres[rows * cols]   (row 0 is the south edge)
+
+Version 2 (Ryan, 12/27: finer hills) stores each row's first height and then the change from the cell before,
+which packs about twice as small; version 1 stored plain heights. Cells are about 10 m, the USGS 3DEP data's own
+spacing under the Terrarium tiles (zoom 14 pixels are about 8 m here).
 
 Usage: python3 tools/build_elevation.py WEST SOUTH EAST NORTH out.elev
 """
@@ -19,8 +23,8 @@ import urllib.request
 import numpy as np
 from PIL import Image
 
-Z = 13
-STEP = 1 / 3600  # about 30 m
+Z = 14
+STEP = 1 / 10800  # a third of an arc-second: about 10 m
 URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 
 
@@ -71,10 +75,11 @@ def main():
     fy = np.clip(gy - iy, 0, 1)
     v = (mosaic[iy, ix] * (1 - fx) * (1 - fy) + mosaic[iy, ix + 1] * fx * (1 - fy)
          + mosaic[iy + 1, ix] * (1 - fx) * fy + mosaic[iy + 1, ix + 1] * fx * fy)
-    dm = np.clip(np.round(v * 10), -32768, 32767).astype("<i2")
+    dm = np.clip(np.round(v * 10), -32768, 32767).astype(np.int32)
+    dm = np.diff(dm, axis=1, prepend=0).astype("<i2")  # version 2: changes along each row
     with open(out, "wb") as f:
         f.write(b"RCE1")
-        f.write(struct.pack("<3i", 1, rows, cols))
+        f.write(struct.pack("<3i", 2, rows, cols))
         f.write(struct.pack("<4d", south, west, STEP, STEP))
         f.write(dm.tobytes())
     print(f"grid {rows}x{cols}, {v.min():.0f}..{v.max():.0f} m, wrote {out}")

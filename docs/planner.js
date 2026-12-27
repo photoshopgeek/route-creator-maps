@@ -559,11 +559,48 @@ let editLoop = null;
 let editMode = false;
 const editHome = { parent: null, next: null };
 let editBefore = null; // the routes as they were when Edit was tapped, for Cancel
+let editLast = null; // miles and climb after the last change, for the overlay's "this change" line
+const FT = 3.28084;
+/** Miles and climb (m) of route [r], or of loop [k] of a cloverleaf. */
+function routeStats(r, k = null) {
+  let mi = r.meters / MILE, climb = r.climb ?? null;
+  if (k != null && r.petals.length) {
+    const st = [0, ...r.petals], a = st[k], b = st[k + 1] ?? r.coords.length - 1;
+    let m = 0; for (let i = a + 1; i <= b; i++) m += distM(r.coords[i - 1], r.coords[i]);
+    mi = m / MILE;
+    if (r.he && r.ha) { climb = 0; for (let i = r.ha[a] + 1; i <= r.ha[b]; i++) climb += Math.max(0, r.he[i] - r.he[i - 1]); }
+  }
+  return { mi, climb };
+}
+function distM(a, b) {
+  const R = 6371000, rad = Math.PI / 180;
+  return R * Math.hypot((b[0] - a[0]) * rad * Math.cos((a[1] + b[1]) / 2 * rad), (b[1] - a[1]) * rad);
+}
+/** The overlay over the map in edit mode (Ryan, 12/27): miles and climb now, and what the last change did. */
+function editStats() {
+  const box = $('editStats'), r = routes[chosen];
+  if (!editMode || !r) { box.hidden = true; return; }
+  const clover = r.petals.length > 0, k = clover ? (editLoop ?? 0) : null;
+  const now = routeStats(r, k), total = clover ? routeStats(r) : null;
+  const ft = m => m == null ? '–' : Math.round(m * FT).toLocaleString();
+  const sign = (v, d) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);
+  let change = 'Each change you make shows here.';
+  if (editLast && editLast.key === k && (Math.abs(now.mi - editLast.mi) > 0.004 || (now.climb != null && editLast.climb != null && Math.abs(now.climb - editLast.climb) > 0.3))) {
+    const dc = now.climb != null && editLast.climb != null ? Math.round((now.climb - editLast.climb) * FT) : null;
+    change = `Last change: <b>${sign(now.mi - editLast.mi, 2)} mi</b>${dc == null ? '' : ` · ${sign(dc, 0)} ft climb`}`;
+  } else if (editLast && editLast.key === k && editLast.change) change = editLast.change;
+  box.innerHTML = `<div class="es-main"><b>${clover ? `Loop ${k + 1} · ` : ''}${now.mi.toFixed(2)} mi</b><span>↑ ${ft(now.climb)} ft</span></div>` +
+    (clover ? `<div class="es-sub">Whole run ${total.mi.toFixed(2)} mi · ↑ ${ft(total.climb)} ft</div>` : '') +
+    `<div class="es-sub">${change}</div>`;
+  box.hidden = false;
+  editLast = { ...now, key: k, change };
+}
 function enterEdit(k) {
   const r = routes[chosen]; if (!r || drawing || openSaved) return;
   tally('edit');
   editMode = true; picked = null; erasing = false;
   editBefore = { routes, chosen, undo: undoStack.length };
+  editLast = null;
   if (r.petals.length) editLoop = k ?? editLoop ?? 0;
   const box = document.querySelector('.editbox');
   if (!editHome.parent) { editHome.parent = box.parentNode; editHome.next = box.nextSibling; }
@@ -595,8 +632,8 @@ function cancelEdit() {
 }
 function exitEdit(redraw = true) {
   if (!editMode) return;
-  editMode = false; erasing = false; picked = null; editLoop = null; editBefore = null;
-  document.body.classList.remove('editmode'); $('editBar').hidden = true;
+  editMode = false; erasing = false; picked = null; editLoop = null; editBefore = null; editLast = null;
+  document.body.classList.remove('editmode'); $('editBar').hidden = true; $('editStats').hidden = true;
   editHome.parent.insertBefore(document.querySelector('.editbox'), editHome.next);
   $('pResStatus').textContent = '';
   if (redraw && !$('pResults').hidden) { showResults(); $('pEdit').focus(); } else clearHandles();
@@ -715,13 +752,14 @@ function showResults() {
   $('pShare').hidden = false;
   const keepView = drawing || undoStack.length > 0;
   const view = keepView ? { center: map.getCenter(), zoom: map.getZoom() } : null;
-  showRoute({ name: name(r), color: COLOR, shape: r.shape, coords: r.coords, ele: r.ele, turns: r.turns, petals: r.petals, way: r.way });
+  showRoute({ name: name(r), color: COLOR, shape: r.shape, coords: r.coords, ele: r.ele, he: r.he, ha: r.ha, climb: r.climb, turns: r.turns, petals: r.petals, way: r.way });
   if (view) map.jumpTo(view); // editing: don't jump the map around under his finger
   if (clover) addNewLoopButtons();
   $('pEdit').hidden = drawing;
   if (drawing || editMode) drawHandles(r); else clearHandles();
   loopChips();
   $('editTitle').textContent = clover ? `Edit loop ${(editLoop ?? 0) + 1}` : 'Edit route';
+  editStats();
   if (erasing) $('pResStatus').textContent = 'Eraser on: tap a stretch you don’t want. Tap Eraser again when done.';
   else if (!editMode && !drawing) { if (!$('pResStatus').textContent) $('pResStatus').textContent = clover ? 'Tap Edit, or a loop’s pencil, to reshape a loop.' : 'Tap Edit to move, add or delete points.'; }
   else if (!drawing && !$('pResStatus').textContent) $('pResStatus').textContent = 'Drag a dot to move it. Tap the line to add one.';

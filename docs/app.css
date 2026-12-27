@@ -264,6 +264,13 @@ button.mini .ic { width: 16px; height: 16px; }
 body.editmode #panel { display: none; }
 #editBar { position: fixed; z-index: 30; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom));
   background: #fff; border-radius: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.25); padding: 10px 14px 10px; }
+/* Edit mode's stats over the map (Ryan, 12/27): under the menu pill, clear of the map buttons on the right. */
+#editStats { position: fixed; z-index: 30; left: 12px; top: calc(72px + env(safe-area-inset-top)); max-width: calc(100% - 96px);
+  background: var(--slate); color: #fff; border-radius: 14px; padding: 8px 12px; box-shadow: 0 2px 8px rgba(0,0,0,.3); font-size: 13px; line-height: 1.35; }
+#editStats .es-main { display: flex; gap: 10px; align-items: baseline; font-size: 16px; }
+#editStats .es-main span { opacity: .9; font-size: 14px; }
+#editStats .es-sub { opacity: .85; }
+#editStats .es-sub b { color: #fff; }
 #editBar .edithead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #editBar .edithead b { font-size: 16px; }
 #editDone { margin: 0; padding: 8px 22px; border-radius: 999px; }
